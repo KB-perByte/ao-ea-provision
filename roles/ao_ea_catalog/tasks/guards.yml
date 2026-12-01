@@ -1,0 +1,11 @@
+---
+- name: Require catalog ensure identifiers
+  ansible.builtin.assert:
+    that:
+      - cluster_api is defined and (cluster_api | length) > 0
+      - catalog_source is defined and (catalog_source | length) > 0
+      - catalog_ns is defined and (catalog_ns | length) > 0
+      - catalog_image is defined and (catalog_image | length) > 0
+    fail_msg: >-
+      Feature catalog ensure requires cluster_api, catalog_source,
+      catalog_ns, and catalog_image (local registry index image).

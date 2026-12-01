@@ -1,0 +1,92 @@
+---
+# Cluster-free: every OperatorGroup is namespace-scoped to app_ns.
+# Feature Subscription env includes RELATED_IMAGE_BACKEND/UI.
+
+- name: Assert early-access OperatorGroup is namespace-scoped
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    provision_mode: clean
+    ao_deploy_mode: early-access
+    ao_deploy_resource_labels:
+      ao.ea.provision/mode: early-access
+    operator_subscription_name: automation-orchestrator-operator
+    operator_ns: automation-orchestrator-operator-system
+    app_ns: syntarogation-ao
+  tasks:
+    - name: Render EA OperatorGroup
+      ansible.builtin.set_fact:
+        ea_og: "{{ lookup('template', playbook_dir ~ '/../roles/ao_ea_operator/templates/operator_group.yml.j2') }}"
+
+    - name: Require EA OperatorGroup targets only app_ns
+      ansible.builtin.assert:
+        that:
+          - "'targetNamespaces' in ea_og"
+          - "'syntarogation-ao' in ea_og"
+          - "'ao.ea.provision/mode' in ea_og"
+        fail_msg: EA OperatorGroup must be namespace-scoped to app_ns (never AllNamespaces).
+
+- name: Assert feature OperatorGroup, Subscription, and CatalogSource templates
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    provision_mode: feature
+    ao_deploy_mode: feature
+    operator_subscription_name: ao-feat-demo-sub
+    operator_ns: ao-feat-demo-operator
+    app_ns: ao-feat-demo
+    ao_channel: candidate
+    ao_operator_package: automation-orchestrator-operator
+    catalog_source: ao-feat-demo-catalog
+    catalog_ns: ao-feat-demo-operator
+    catalog_image: quay.io/you/index:demo
+    catalog_display_name: Automation Orchestrator Feature
+    catalog_publisher: Local feature build
+    catalog_poll_interval: 10m
+    operator_install_plan_approval: Automatic
+    registry_pull_secret_enabled: true
+    registry_secret_name: automation-orchestrator-pull-secret
+    ao_deploy_resource_labels:
+      ao.ea.provision/mode: feature
+      ao.ea.provision/feature: demo
+    feature_resource_labels:
+      ao.ea.provision/mode: feature
+      ao.ea.provision/feature: demo
+    ao_script_python_image_reference: registry.example/python:tag
+    ao_script_bash_image_reference: registry.example/bash:tag
+    ao_operator_config_env:
+      - name: RELATED_IMAGE_SCRIPT_PYTHON
+        value: registry.example/python:tag
+      - name: RELATED_IMAGE_SCRIPT_BASH
+        value: registry.example/bash:tag
+      - name: RELATED_IMAGE_BACKEND
+        value: quay.io/you/backend:demo
+      - name: RELATED_IMAGE_UI
+        value: quay.io/you/ui:demo
+  tasks:
+    - name: Render feature templates
+      ansible.builtin.set_fact:
+        feature_og: "{{ lookup('template', playbook_dir ~ '/../roles/ao_ea_operator/templates/operator_group.yml.j2') }}"
+        feature_sub: "{{ lookup('template', playbook_dir ~ '/../roles/ao_ea_operator/templates/subscription.yml.j2') }}"
+        feature_catalog: "{{ lookup('template', playbook_dir ~ '/../roles/ao_ea_catalog/templates/catalogsource.yml.j2') }}"
+
+    - name: Require feature OwnNamespace OG, RELATED images, and catalog secrets
+      ansible.builtin.assert:
+        that:
+          - "'targetNamespaces' in feature_og"
+          - "'ao-feat-demo' in feature_og"
+          - "'ao.ea.provision/mode' in feature_og"
+          - "'RELATED_IMAGE_BACKEND' in feature_sub"
+          - "'quay.io/you/backend:demo' in feature_sub"
+          - "'RELATED_IMAGE_UI' in feature_sub"
+          - "'quay.io/you/ui:demo' in feature_sub"
+          - "'ao.ea.provision/feature' in feature_sub"
+          - "'quay.io/you/index:demo' in feature_catalog"
+          - "'secrets:' in feature_catalog"
+          - "'automation-orchestrator-pull-secret' in feature_catalog"
+        fail_msg: >-
+          Feature templates must set namespace-scoped targetNamespaces, label
+          resources, inject RELATED_IMAGE_BACKEND/UI, and optionally attach
+          CatalogSource pull secrets.

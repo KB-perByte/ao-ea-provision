@@ -74,7 +74,7 @@ Run these before any live mutation:
 ```bash
 source .venv/bin/activate
 
-for p in playbooks/{clean_install,update_release,preflight,teardown_app,ensure_db,ensure_secrets,ensure_operator,apply_ao_cr,postconfig,health_check}.yml; do
+for p in playbooks/{clean_install,update_release,deploy_feature,teardown_feature,preflight,teardown_app,ensure_db,ensure_secrets,ensure_operator,apply_ao_cr,postconfig,health_check}.yml; do
   ansible-playbook --syntax-check "$p"
 done
 
@@ -84,10 +84,16 @@ for t in tests/*.yml; do
 done
 ```
 
-## Four modes (preferred)
+## Deploy modes (preferred)
+
+Dedicated docs (isolation + DB policy):
+
+- [early-access-deploy.md](early-access-deploy.md) — DB persistence optional
+- [stable-deploy.md](stable-deploy.md) — persistent DB required; use separate NS
+- [feature-branch-deploy.md](feature-branch-deploy.md) — most isolated; local builds
 
 Include `pg_execution_plane_password` when `script_nodes_enabled=true`
-(default). Channel is `early-access` or `stable`.
+(default). Marketplace channel is `early-access` or `stable`.
 
 ```bash
 EX="-e @secrets/local.extra_vars.yml"
@@ -107,6 +113,17 @@ ansible-playbook playbooks/teardown_app.yml $EX
 # ansible-playbook playbooks/teardown_full.yml $EX -e destroy_confirm=DESTROY-AO-AND-DB
 # Keep namespaces only: add -e destroy_namespaces=false
 ansible-playbook playbooks/update_release.yml $EX -e ao_channel=early-access
+
+# Feature-branch isolated stack (images already built+pushed locally):
+# Full runbook: docs/feature-branch-deploy.md
+# ansible-playbook playbooks/deploy_feature.yml $EX \
+#   -e feature_slug=my-feature \
+#   -e catalog_image=quay.io/YOU/...-index:TAG \
+#   -e ao_channel=candidate \
+#   -e ao_related_image_backend=quay.io/YOU/...-backend-rhel9:TAG \
+#   -e ao_related_image_ui=quay.io/YOU/...-ui-rhel9:TAG \
+#   -e feature_route_host=ao-feat-my-feature.apps.your.cluster
+# ansible-playbook playbooks/teardown_feature.yml $EX -e feature_slug=my-feature
 ```
 
 ## Live order (OpenShift instance) — step-by-step

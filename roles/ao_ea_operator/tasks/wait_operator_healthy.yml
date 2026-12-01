@@ -79,6 +79,20 @@
       overrides. Expected RELATED_IMAGE_SCRIPT_PYTHON={{ ao_script_python_image_reference }}
       and RELATED_IMAGE_SCRIPT_BASH={{ ao_script_bash_image_reference }}.
 
+- name: Require the Subscription to carry feature RELATED_IMAGE overrides
+  ansible.builtin.assert:
+    that:
+      - >-
+        (subscription_config_env | selectattr('name', 'equalto', 'RELATED_IMAGE_BACKEND')
+         | map(attribute='value') | first | default('')) == ao_related_image_backend
+      - >-
+        (subscription_config_env | selectattr('name', 'equalto', 'RELATED_IMAGE_UI')
+         | map(attribute='value') | first | default('')) == ao_related_image_ui
+    fail_msg: >-
+      Feature Subscription is missing RELATED_IMAGE_BACKEND/UI overrides.
+      Expected BACKEND={{ ao_related_image_backend }} UI={{ ao_related_image_ui }}.
+  when: (provision_mode | default('')) == 'feature'
+
 - name: Require the running Operator manager to receive the script image overrides
   ansible.builtin.assert:
     that:
@@ -93,3 +107,17 @@
       {{ ao_operator_manager_deployment_name }} in {{ operator_ns }}.
       Expected RELATED_IMAGE_SCRIPT_PYTHON={{ ao_script_python_image_reference }}
       and RELATED_IMAGE_SCRIPT_BASH={{ ao_script_bash_image_reference }}.
+
+- name: Require the running Operator manager to receive feature RELATED_IMAGE overrides
+  ansible.builtin.assert:
+    that:
+      - >-
+        (operator_manager_env | selectattr('name', 'equalto', 'RELATED_IMAGE_BACKEND')
+         | map(attribute='value') | first | default('')) == ao_related_image_backend
+      - >-
+        (operator_manager_env | selectattr('name', 'equalto', 'RELATED_IMAGE_UI')
+         | map(attribute='value') | first | default('')) == ao_related_image_ui
+    fail_msg: >-
+      OLM did not apply RELATED_IMAGE_BACKEND/UI to Deployment
+      {{ ao_operator_manager_deployment_name }} in {{ operator_ns }}.
+  when: (provision_mode | default('')) == 'feature'

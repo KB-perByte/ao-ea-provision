@@ -1,0 +1,6 @@
+---
+galaxy_info:
+  role_name: ao_ea_catalog
+  description: Create per-feature OLM CatalogSource from a local index image
+  license: Apache-2.0
+dependencies: []

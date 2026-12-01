@@ -47,14 +47,17 @@
           - "'AtLatestKnown' in operator_text"
           - "'installed_csv' in operator_text"
           - "'channel_ok' in operator_text"
-          - "'Never create a second' in operator_text"
+          - "'ao_mode_subscription_count' in operator_text"
           - "'Succeeded' in operator_text"
           - "'installPlanApproval' in operator_text"
+          - "'RELATED_IMAGE_BACKEND' in operator_text"
+          - "'targetNamespaces' in operator_text"
+          - "'Never use empty spec' in operator_text or 'namespace-scoped' in operator_text"
         fail_msg: >-
-          ensure_operator must create Operator resources when count is 0,
+          ensure_operator must create namespace-scoped Operator resources,
           reconcile channel when operator_manage_channel=true, wait for
-          AtLatestKnown + CSV Succeeded, and refuse duplicate Subscriptions.
-
+          AtLatestKnown + CSV Succeeded, classify Subscriptions by deploy
+          mode, and support feature RELATED_IMAGE overrides.
     - name: Forbid deleting Subscriptions or creating duplicates via oc
       ansible.builtin.assert:
         that:

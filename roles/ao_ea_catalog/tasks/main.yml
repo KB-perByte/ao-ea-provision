@@ -1,0 +1,55 @@
+---
+# Create or reconcile a per-feature CatalogSource from a local registry
+# index image, then wait until connectionState is READY.
+
+- name: Run catalog ensure guards
+  ansible.builtin.include_tasks: guards.yml
+
+- name: Ensure feature CatalogSource
+  module_defaults:
+    group/kubernetes.core.k8s:
+      host: "{{ cluster_api }}"
+      api_key: "{{ k8s_api_key | default(omit) }}"
+      kubeconfig: "{{ k8s_kubeconfig | default(omit) }}"
+      validate_certs: "{{ k8s_validate_certs }}"
+  block:
+    - name: Ensure catalog namespace exists
+      kubernetes.core.k8s:
+        state: present
+        definition:
+          apiVersion: v1
+          kind: Namespace
+          metadata:
+            name: "{{ catalog_ns }}"
+            labels: "{{ feature_resource_labels | default({}) }}"
+
+    - name: Apply feature CatalogSource
+      kubernetes.core.k8s:
+        state: present
+        definition: "{{ lookup('template', 'catalogsource.yml.j2') }}"
+
+    - name: Wait until CatalogSource connection is READY
+      kubernetes.core.k8s_info:
+        api_version: operators.coreos.com/v1alpha1
+        kind: CatalogSource
+        name: "{{ catalog_source }}"
+        namespace: "{{ catalog_ns }}"
+      register: feature_catalog_wait
+      until: >-
+        (feature_catalog_wait.resources | default([]) | length > 0)
+        and (
+          (feature_catalog_wait.resources[0].status.connectionState.lastObservedState
+           | default('')) == 'READY'
+        )
+      retries: "{{ ((catalog_wait_timeout | int) / (catalog_wait_delay | int)) | int }}"
+      delay: "{{ catalog_wait_delay | int }}"
+
+    - name: Record CatalogSource ready
+      ansible.builtin.set_fact:
+        feature_catalog_ready: true
+
+    - name: Show CatalogSource result
+      ansible.builtin.debug:
+        msg: >-
+          CatalogSource {{ catalog_source }} in {{ catalog_ns }} is READY
+          (image={{ catalog_image }}).

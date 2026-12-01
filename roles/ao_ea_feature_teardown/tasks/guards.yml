@@ -1,0 +1,51 @@
+---
+- name: Require feature teardown identifiers
+  ansible.builtin.assert:
+    that:
+      - cluster_api is defined and (cluster_api | length) > 0
+      - feature_slug_sanitized is defined and (feature_slug_sanitized | length) > 0
+      - app_ns is defined and (app_ns | length) > 0
+      - db_ns is defined and (db_ns | length) > 0
+      - operator_ns is defined and (operator_ns | length) > 0
+      - catalog_source is defined and (catalog_source | length) > 0
+      - catalog_ns is defined and (catalog_ns | length) > 0
+      - operator_subscription_name is defined and (operator_subscription_name | length) > 0
+      - ao_name is defined and (ao_name | length) > 0
+      - app_ns != db_ns
+      - app_ns != operator_ns
+    fail_msg: >-
+      Feature teardown requires resolved feature names (run
+      resolve_feature_names first) with distinct app_ns, db_ns, and
+      operator_ns.
+
+- name: Refuse tearing down protected EA / platform namespaces
+  ansible.builtin.assert:
+    that:
+      - app_ns not in feature_teardown_forbidden_namespaces
+      - db_ns not in feature_teardown_forbidden_namespaces
+      - operator_ns not in feature_teardown_forbidden_namespaces
+      - catalog_ns not in feature_teardown_forbidden_namespaces
+      - catalog_source not in feature_teardown_forbidden_catalog_sources
+      - not (app_ns | regex_search('^openshift-'))
+      - not (db_ns | regex_search('^openshift-'))
+      - not (operator_ns | regex_search('^openshift-'))
+      - not (catalog_ns | regex_search('^openshift-'))
+    fail_msg: >-
+      Refusing feature teardown: one or more targets look like EA/platform
+      resources (app_ns={{ app_ns }}, db_ns={{ db_ns }},
+      operator_ns={{ operator_ns }}, catalog_source={{ catalog_source }}).
+
+- name: Require DB destroy confirmation when requested
+  ansible.builtin.assert:
+    that:
+      - destroy_confirm is defined
+      - (destroy_confirm | string) == (destroy_feature_db_confirm_phrase | string)
+    fail_msg: >-
+      feature_destroy_db=true requires
+        -e destroy_confirm={{ destroy_feature_db_confirm_phrase }}
+      This deletes PostgreSQL data in {{ db_ns }}.
+  when: feature_destroy_db | bool
+
+- name: Initialize feature teardown facts fail-closed
+  ansible.builtin.set_fact:
+    feature_teardown_completed: false

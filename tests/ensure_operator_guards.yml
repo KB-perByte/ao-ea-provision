@@ -9,6 +9,15 @@
   hosts: localhost
   connection: local
   gather_facts: false
+  vars:
+    cluster_api: https://api.example.com:6443
+    operator_ns: automation-orchestrator-operator-system
+    app_ns: syntarogation-ao
+    ao_channel: early-access
+    operator_subscription_name: automation-orchestrator-operator
+    ao_operator_package: automation-orchestrator-operator
+    ao_script_python_image_reference: registry.example/python:tag
+    ao_script_bash_image_reference: registry.example/bash:tag
   tasks:
     - name: Run operator ensure guards
       ansible.builtin.include_role:

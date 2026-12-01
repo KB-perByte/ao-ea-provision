@@ -16,6 +16,12 @@
     installed_csv: automation-orchestrator-operator.v2026.8.1793803831
     csv_phase: Succeeded
     ao_subscription_count: 1
+    ao_ea_subscription_count: 1
+    ao_stable_subscription_count: 0
+    ao_feature_subscription_count: 0
+    ao_mode_subscription_count: 1
+    ao_deploy_mode: early-access
+    app_ns: syntarogation-ao
   tasks:
     - name: Run operator channel and CSV asserts
       ansible.builtin.include_role:

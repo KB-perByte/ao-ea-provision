@@ -1,0 +1,80 @@
+---
+# Derive isolated namespaces and OLM object names from feature_slug.
+# Call before feature deploy/teardown. Does not touch the cluster.
+
+- name: Require feature_slug for name derivation
+  ansible.builtin.assert:
+    that:
+      - feature_slug is defined and (feature_slug | string | length) > 0
+    fail_msg: >-
+      feature_slug is required for feature-branch deploys (e.g. my-feature).
+
+- name: Sanitize feature_slug for DNS labels
+  ansible.builtin.set_fact:
+    feature_slug_sanitized: >-
+      {{
+        feature_slug | string | lower
+        | regex_replace('[^a-z0-9-]', '-')
+        | regex_replace('-+', '-')
+        | regex_replace('^-|-$', '')
+      }}
+
+- name: Truncate sanitized slug so derived names fit DNS limits
+  ansible.builtin.set_fact:
+    feature_slug_sanitized: "{{ feature_slug_sanitized[:40] | regex_replace('-$', '') }}"
+
+- name: Require sanitized slug is non-empty
+  ansible.builtin.assert:
+    that:
+      - feature_slug_sanitized | length > 0
+    fail_msg: >-
+      feature_slug {{ feature_slug }} sanitized to an empty DNS label.
+      Use letters, digits, or hyphens.
+
+- name: Derive feature namespaces and OLM object names
+  ansible.builtin.set_fact:
+    provision_mode: feature
+    app_ns: "{{ feature_app_ns | default('ao-feat-' ~ feature_slug_sanitized) }}"
+    db_ns: "{{ feature_db_ns | default('ao-feat-' ~ feature_slug_sanitized ~ '-db') }}"
+    operator_ns: "{{ feature_operator_ns | default('ao-feat-' ~ feature_slug_sanitized ~ '-operator') }}"
+    catalog_source: "{{ feature_catalog_source | default('ao-feat-' ~ feature_slug_sanitized ~ '-catalog') }}"
+    operator_subscription_name: "{{ feature_operator_subscription_name | default('ao-feat-' ~ feature_slug_sanitized ~ '-sub') }}"
+    ao_name: "{{ feature_ao_name | default(ao_name | default('my-orchestrator')) }}"
+    pg_service_name: "{{ feature_pg_service_name | default(pg_service_name | default('ao-postgres')) }}"
+    feature_resource_labels:
+      ao.ea.provision/mode: feature
+      ao.ea.provision/feature: "{{ feature_slug_sanitized }}"
+
+- name: Place CatalogSource in the feature operator namespace by default
+  ansible.builtin.set_fact:
+    catalog_ns: "{{ feature_catalog_ns | default(operator_ns) }}"
+
+- name: Derive feature postgres service host
+  ansible.builtin.set_fact:
+    pg_service_host: "{{ feature_pg_service_host | default(pg_service_name ~ '.' ~ db_ns ~ '.svc') }}"
+
+- name: Derive feature route host
+  ansible.builtin.set_fact:
+    route_host: >-
+      {{
+        feature_route_host
+        if (feature_route_host | default('') | length) > 0
+        else (
+          route_host
+          if (route_host | default('') | length) > 0
+          else ('ao-feat-' ~ feature_slug_sanitized ~ '.apps.example.com')
+        )
+      }}
+
+- name: Show derived feature names
+  ansible.builtin.debug:
+    msg:
+      feature_slug: "{{ feature_slug_sanitized }}"
+      app_ns: "{{ app_ns }}"
+      db_ns: "{{ db_ns }}"
+      operator_ns: "{{ operator_ns }}"
+      catalog_source: "{{ catalog_source }}"
+      catalog_ns: "{{ catalog_ns }}"
+      operator_subscription_name: "{{ operator_subscription_name }}"
+      pg_service_host: "{{ pg_service_host }}"
+      route_host: "{{ route_host }}"

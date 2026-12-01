@@ -1,18 +1,10 @@
 ---
-# Align an existing Subscription to ao_channel and ensure the script image
-# overrides are present. Never create a second Subscription. Preserve any
-# unrelated Subscription environment settings.
+# Align an existing Subscription to ao_channel and ensure script / related
+# image overrides are present. Never create a second Subscription. Preserve
+# any unrelated Subscription environment settings.
 
-- name: Preserve unrelated Subscription environment settings
-  ansible.builtin.set_fact:
-    ao_operator_config_env: >-
-      {{
-        (subscription_config_env | default([])
-         | rejectattr('name', 'equalto', 'RELATED_IMAGE_SCRIPT_PYTHON')
-         | rejectattr('name', 'equalto', 'RELATED_IMAGE_SCRIPT_BASH')
-         | list)
-        + ao_script_image_env
-      }}
+- name: Rebuild managed env while preserving unrelated settings
+  ansible.builtin.include_tasks: build_config_env.yml
 
 - name: Select desired channel and approval while honoring channel management
   ansible.builtin.set_fact:
@@ -24,10 +16,10 @@
     msg: >-
       operator_manage_channel=false; leaving Subscription channel
       {{ subscription_channel }} unchanged (ao_channel={{ ao_channel }}),
-      while ensuring the script image overrides are configured.
+      while ensuring image overrides are configured.
   when: not (operator_manage_channel | bool)
 
-- name: Reconcile Subscription channel and script image overrides
+- name: Reconcile Subscription channel and image overrides
   kubernetes.core.k8s:
     state: present
     definition: "{{ lookup('template', 'subscription.yml.j2') }}"

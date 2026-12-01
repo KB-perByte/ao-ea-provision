@@ -1,0 +1,22 @@
+---
+- name: Skip pull-secret work when disabled
+  ansible.builtin.debug:
+    msg: >-
+      registry_pull_secret_enabled=false; not creating registry pull secrets.
+  when: not (registry_pull_secret_enabled | bool)
+
+- name: Require pull-secret identifiers when enabled
+  ansible.builtin.assert:
+    that:
+      - cluster_api is defined and (cluster_api | length) > 0
+      - registry_host is defined and (registry_host | length) > 0
+      - registry_username is defined and (registry_username | length) > 0
+      - registry_password is defined and (registry_password | length) > 0
+      - registry_secret_name is defined and (registry_secret_name | length) > 0
+      - (registry_pull_secret_namespaces | default([]) | length) > 0
+    fail_msg: >-
+      When registry_pull_secret_enabled=true, require cluster_api,
+      registry_host, registry_username, registry_password,
+      registry_secret_name, and a non-empty
+      registry_pull_secret_namespaces list.
+  when: registry_pull_secret_enabled | bool

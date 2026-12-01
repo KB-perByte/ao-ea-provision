@@ -2,3 +2,10 @@ apiVersion: v1
 kind: Namespace
 metadata:
   name: {{ operator_ns }}
+{% set _labels = ao_deploy_resource_labels | default(feature_resource_labels | default({})) %}
+{% if _labels | length > 0 %}
+  labels:
+{% for key, value in _labels.items() %}
+    {{ key }}: {{ value | to_json }}
+{% endfor %}
+{% endif %}

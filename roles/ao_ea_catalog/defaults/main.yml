@@ -1,0 +1,7 @@
+---
+k8s_validate_certs: true
+catalog_wait_timeout: 300
+catalog_wait_delay: 10
+catalog_display_name: Automation Orchestrator Feature
+catalog_publisher: Local feature build
+catalog_poll_interval: 10m

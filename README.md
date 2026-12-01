@@ -1,22 +1,29 @@
 # ao-ea-provision
 
-Ansible content for **weekly teardown + reprovision** of an early-access
-Automation Orchestrator instance on OpenShift, while
-keeping the PostgreSQL project and PVC intact.
+Ansible content to provision Automation Orchestrator on OpenShift in three
+**isolated** modes. Every Operator Subscription uses a **namespace-scoped**
+OperatorGroup (`targetNamespaces: [app_ns]`) — never AllNamespaces.
 
-Stable AO (or a local `ansible-playbook` run) drives these playbooks; AAP
-Job Templates are the intended production path. Stitching guides:
+| Mode | Doc | DB policy |
+|---|---|---|
+| Early-access | [docs/early-access-deploy.md](docs/early-access-deploy.md) | Persistence optional |
+| Stable | [docs/stable-deploy.md](docs/stable-deploy.md) | **Persistent required** |
+| Feature branch | [docs/feature-branch-deploy.md](docs/feature-branch-deploy.md) | Dedicated per-slug DB (most isolated) |
+
+Other guides:
 
 - [docs/aap-setup.md](docs/aap-setup.md) — Job Templates, credentials, EE
 - [docs/ao-workflow.md](docs/ao-workflow.md) — stable AO workflow node order
 - [docs/local-run.md](docs/local-run.md) — run playbooks from your laptop
 
-## Four provision modes
+## Provision playbooks
 
-| Scenario | Playbook | Channel |
+| Scenario | Playbook | Channel / mode |
 |---|---|---|
 | Update existing (keep DB + CR) | `playbooks/update_release.yml` | `-e ao_channel=stable` or `early-access` |
 | Clean install (new cluster) | `playbooks/clean_install.yml` | `-e ao_channel=stable` or `early-access` |
+| Feature-branch stack (isolated NS) | `playbooks/deploy_feature.yml` | usually `-e ao_channel=candidate` |
+| Tear down one feature stack | `playbooks/teardown_feature.yml` | same `feature_slug` |
 
 ```bash
 EX="-e @secrets/local.extra_vars.yml"
@@ -42,11 +49,15 @@ Optional weekly app wipe (keep DB): `teardown_app.yml` then `update_release.yml`
 | 7 | `playbooks/postconfig.yml` | Script nodes via Execution Plane (or skip) |
 | 8 | `playbooks/health_check.yml` | Ready + Route + HTTPS `/health` |
 | 9 | `playbooks/sync_admin_password.yml` | Sync `{ao}-initial-admin-password` into the DB (after Ready) |
+| — | `playbooks/deploy_feature.yml` | Isolated feature deploy (own catalog/operator/app/DB NS) |
+| — | `playbooks/teardown_feature.yml` | Tear down one feature stack (optional DB wipe) |
 
 `playbooks/safety_assert.yml` is a local guard helper, not a JT.
 `clean_install.yml` and `update_release.yml` run steps 1–9 (health then
 admin sync) so a fresh install and a teardown+recreate against a persistent
 `orchestrator` DB both leave Secret and login password aligned.
+Feature deploys are documented in
+[docs/feature-branch-deploy.md](docs/feature-branch-deploy.md).
 
 Defaults (non-secret) live in `inventory/group_vars/all.yml`:
 
@@ -112,7 +123,7 @@ pip install 'ansible-core>=2.15' kubernetes
 ansible-galaxy collection install -r requirements.yml
 
 # Syntax-check orchestration + JT playbooks
-for p in playbooks/{clean_install,update_release,preflight,teardown_app,ensure_db,ensure_secrets,ensure_operator,apply_ao_cr,postconfig,health_check}.yml; do
+for p in playbooks/{clean_install,update_release,deploy_feature,teardown_feature,preflight,teardown_app,ensure_db,ensure_secrets,ensure_operator,apply_ao_cr,postconfig,health_check}.yml; do
   ansible-playbook --syntax-check "$p" || exit 1
 done
 
@@ -146,8 +157,11 @@ ansible-playbook playbooks/clean_install.yml -e @secrets/local.extra_vars.yml \
 1. Never delete `db_ns`, PVC `pg_pvc_name`, or StatefulSet data in the weekly
    path (`teardown_app`). Full wipe is only `teardown_full.yml` with
    `-e destroy_confirm=DESTROY-AO-AND-DB`.
-2. Never create a second Operator Subscription; reconcile channel on the existing one.
-3. Do not log tokens, PG passwords, or admin password plaintext.
+2. OperatorGroups are always namespace-scoped to `app_ns`. Never install an
+   AllNamespaces AO Subscription on a shared cluster. Uniqueness is per
+   `ao.ea.provision/mode` (`early-access` / `stable` / `feature`) so the
+   three modes can coexist with separate namespaces.
+3. Do not log tokens, PG passwords, registry passwords, or admin password plaintext.
 4. Prefer AAP for production; local runs are for debug and first bring-up.
 5. On `update_release` (`provision_mode=update`), `ensure_db` may recreate **only**
    the `execution_plane` database (`ep_reset_on_update=true`) so early-access EP
@@ -156,6 +170,8 @@ ansible-playbook playbooks/clean_install.yml -e @secrets/local.extra_vars.yml \
 6. After Ready, sync the admin login password from
    `{ao}-initial-admin-password` into the DB (`admin_password_sync=true`).
    Skip with `-e admin_password_sync=false`. Never print the value.
+7. Stable mode requires a persistent DB. Feature stacks use locally
+   built/pushed images only (no Konflux). See the dedicated mode docs above.
 
 ## Layout
 

@@ -1,0 +1,108 @@
+---
+# Deploy an isolated feature-branch Automation Orchestrator stack on the
+# same cluster as the EA weekly install. All images must already be built
+# locally and pushed to a writable registry (no Konflux).
+#
+#   ansible-playbook playbooks/deploy_feature.yml \
+#     -e @secrets/local.extra_vars.yml \
+#     -e feature_slug=my-feature \
+#     -e catalog_image=quay.io/YOU/automation-orchestrator-operator-index:TAG \
+#     -e ao_channel=candidate \
+#     -e ao_related_image_backend=quay.io/YOU/automation-orchestrator-backend-rhel9:TAG \
+#     -e ao_related_image_ui=quay.io/YOU/automation-orchestrator-ui-rhel9:TAG \
+#     -e feature_route_host=ao-feat-my-feature.apps.your.cluster
+#
+# See docs/feature-branch-deploy.md.
+
+- name: Deploy feature-branch Automation Orchestrator
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    provision_mode: feature
+  tasks:
+    - name: Resolve feature namespaces and OLM object names
+      ansible.builtin.include_role:
+        name: ao_ea_common
+        tasks_from: resolve_feature_names
+
+    - name: Require feature catalog and operand image inputs
+      ansible.builtin.assert:
+        that:
+          - catalog_image is defined and (catalog_image | length) > 0
+          - ao_related_image_backend is defined and (ao_related_image_backend | length) > 0
+          - ao_related_image_ui is defined and (ao_related_image_ui | length) > 0
+          - ao_channel is defined and (ao_channel | length) > 0
+        fail_msg: >-
+          deploy_feature requires catalog_image, ao_channel,
+          ao_related_image_backend, and ao_related_image_ui (locally
+          built and pushed images).
+
+    - name: Set pull-secret target namespaces for this feature
+      ansible.builtin.set_fact:
+        registry_pull_secret_namespaces: "{{ [operator_ns, catalog_ns, app_ns, db_ns] | unique | list }}"
+
+    - name: Record feature deploy plan
+      ansible.builtin.debug:
+        msg: >-
+          provision_mode=feature feature_slug={{ feature_slug_sanitized }}
+          app_ns={{ app_ns }} db_ns={{ db_ns }} operator_ns={{ operator_ns }}
+          catalog={{ catalog_ns }}/{{ catalog_source }} channel={{ ao_channel }}
+
+    - name: Ensure feature namespaces exist
+      kubernetes.core.k8s:
+        host: "{{ cluster_api }}"
+        api_key: "{{ k8s_api_key | default(omit) }}"
+        kubeconfig: "{{ k8s_kubeconfig | default(omit) }}"
+        validate_certs: "{{ k8s_validate_certs | default(true) }}"
+        state: present
+        definition:
+          apiVersion: v1
+          kind: Namespace
+          metadata:
+            name: "{{ item }}"
+            labels: "{{ feature_resource_labels }}"
+      loop: "{{ [app_ns, db_ns, operator_ns, catalog_ns] | unique | list }}"
+      loop_control:
+        label: "{{ item }}"
+
+    - name: Ensure registry pull secrets for feature namespaces
+      ansible.builtin.include_role:
+        name: ao_ea_pull_secret
+
+    - name: Ensure feature CatalogSource from local index image
+      ansible.builtin.include_role:
+        name: ao_ea_catalog
+
+    - name: Preflight against the feature CatalogSource
+      ansible.builtin.include_role:
+        name: ao_ea_common
+        tasks_from: preflight
+
+    - name: Ensure feature operator Subscription (OwnNamespace)
+      ansible.builtin.include_role:
+        name: ao_ea_operator
+
+    - name: Ensure feature PostgreSQL (isolated DB namespace)
+      ansible.builtin.include_role:
+        name: ao_ea_postgres
+
+    - name: Ensure feature app-ns secrets
+      ansible.builtin.include_role:
+        name: ao_ea_secrets
+
+    - name: Apply feature AutomationOrchestrator CR
+      ansible.builtin.include_role:
+        name: ao_ea_instance
+
+    - name: Postconfigure script nodes via Execution Plane
+      ansible.builtin.include_role:
+        name: ao_ea_postconfig
+
+    - name: Health-check Ready + Route + /health
+      ansible.builtin.include_role:
+        name: ao_ea_health
+
+    - name: Sync admin password from Secret into the DB
+      ansible.builtin.include_role:
+        name: ao_ea_admin

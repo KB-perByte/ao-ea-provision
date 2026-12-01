@@ -7,15 +7,30 @@
     that:
       - cluster_api is defined and (cluster_api | length) > 0
       - operator_ns is defined and (operator_ns | length) > 0
+      - app_ns is defined and (app_ns | length) > 0
       - ao_channel is defined and (ao_channel | length) > 0
       - operator_subscription_name is defined and (operator_subscription_name | length) > 0
       - ao_operator_package is defined and (ao_operator_package | length) > 0
       - ao_script_python_image_reference is defined and (ao_script_python_image_reference | length) > 0
       - ao_script_bash_image_reference is defined and (ao_script_bash_image_reference | length) > 0
     fail_msg: >-
-      ensure_operator requires cluster_api, operator_ns, ao_channel,
+      ensure_operator requires cluster_api, operator_ns, app_ns, ao_channel,
       operator_subscription_name, ao_operator_package, and both script
-      image references to be defined and non-empty.
+      image references. app_ns is required so the OperatorGroup can be
+      namespace-scoped (never AllNamespaces).
+
+- name: Require feature operand images when provision_mode=feature
+  ansible.builtin.assert:
+    that:
+      - catalog_source is defined and (catalog_source | length) > 0
+      - catalog_ns is defined and (catalog_ns | length) > 0
+      - ao_related_image_backend is defined and (ao_related_image_backend | length) > 0
+      - ao_related_image_ui is defined and (ao_related_image_ui | length) > 0
+    fail_msg: >-
+      Feature operator installs require catalog_source, catalog_ns,
+      ao_related_image_backend, and ao_related_image_ui (locally built
+      images already pushed to the registry).
+  when: (provision_mode | default('')) == 'feature'
 
 - name: Initialize operator facts fail-closed
   ansible.builtin.set_fact:
@@ -25,7 +40,12 @@
     subscription_channel: ""
     subscription_approval: ""
     subscription_state: ""
+    subscription_config_env: []
     csv_phase: ""
     ao_subscription_count: 0
+    ao_ea_subscription_count: 0
+    ao_stable_subscription_count: 0
+    ao_feature_subscription_count: 0
+    ao_mode_subscription_count: 0
     operator_created: false
     operator_channel_reconciled: false

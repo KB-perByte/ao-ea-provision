@@ -1,9 +1,5 @@
 ---
-# Channel, CSV, and uniqueness asserts. Callers must set
-# subscription_exists, subscription_channel, subscription_state,
-# installed_csv, csv_phase, ao_subscription_count (from k8s_info,
-# wait_operator_healthy, or a local mock). Channel should already match
-# ao_channel after create/reconcile.
+# Channel, CSV, and per-mode uniqueness asserts.
 
 - name: Require the named AO Subscription to exist
   ansible.builtin.assert:
@@ -11,23 +7,28 @@
       - subscription_exists | bool
     fail_msg: >-
       Subscription {{ operator_subscription_name }} was not found in
-      {{ operator_ns }} after ensure. On a clean cluster this playbook
-      creates Namespace + OperatorGroup + Subscription when count is 0;
-      if create was skipped, check RBAC / catalog / ao_channel.
+      {{ operator_ns }} after ensure. On a clean install this playbook
+      creates Namespace + namespace-scoped OperatorGroup + Subscription
+      when mode count is 0; if create was skipped, check RBAC / catalog /
+      ao_channel / app_ns.
     success_msg: >-
       Subscription {{ operator_subscription_name }} is present in
       {{ operator_ns }}.
 
-- name: Require exactly one AO operator Subscription
+- name: Require exactly one Subscription for this deploy mode
   ansible.builtin.assert:
     that:
-      - (ao_subscription_count | int) == 1
+      - ((ao_mode_subscription_count | default(ao_subscription_count)) | int) == 1
     fail_msg: >-
-      Found {{ ao_subscription_count }} Subscription(s) for package
-      {{ ao_operator_package }} (want exactly 1). Never create a second
-      Subscription. Remove duplicates before re-running.
+      Found {{ ao_mode_subscription_count | default(ao_subscription_count) }}
+      Subscription(s) for deploy mode {{ ao_deploy_mode | default('unknown') }}
+      (want exactly 1). Other modes may coexist with separate operator_ns
+      and app_ns.
     success_msg: >-
-      Exactly one Subscription for package {{ ao_operator_package }}.
+      Exactly one Subscription for mode {{ ao_deploy_mode | default('unknown') }}
+      (early-access={{ ao_ea_subscription_count | default(0) }},
+      stable={{ ao_stable_subscription_count | default(0) }},
+      feature={{ ao_feature_subscription_count | default(0) }}).
 
 - name: Require Subscription channel to match ao_channel
   ansible.builtin.assert:
@@ -37,8 +38,7 @@
       Subscription {{ operator_subscription_name }} in {{ operator_ns }}
       is on channel {{ subscription_channel }}, not ao_channel
       {{ ao_channel }}. With operator_manage_channel=true, ensure_operator
-      reconciles the channel then waits for AtLatestKnown. Re-run
-      ensure_operator, or set operator_manage_channel=true.
+      reconciles the channel then waits for AtLatestKnown.
     success_msg: >-
       Subscription channel {{ subscription_channel }} matches
       ao_channel {{ ao_channel }}.
@@ -69,8 +69,15 @@
       channel_ok: "{{ channel_ok }}"
       installed_csv: "{{ installed_csv }}"
       ao_channel: "{{ ao_channel }}"
+      ao_deploy_mode: "{{ ao_deploy_mode | default('') }}"
       subscription_channel: "{{ subscription_channel }}"
       operator_ns: "{{ operator_ns }}"
+      app_ns: "{{ app_ns }}"
+      provision_mode: "{{ provision_mode | default('') }}"
       ao_subscription_count: "{{ ao_subscription_count }}"
+      ao_mode_subscription_count: "{{ ao_mode_subscription_count | default(0) }}"
+      ao_ea_subscription_count: "{{ ao_ea_subscription_count | default(0) }}"
+      ao_stable_subscription_count: "{{ ao_stable_subscription_count | default(0) }}"
+      ao_feature_subscription_count: "{{ ao_feature_subscription_count | default(0) }}"
       operator_created: "{{ operator_created | default(false) }}"
       operator_channel_reconciled: "{{ operator_channel_reconciled | default(false) }}"

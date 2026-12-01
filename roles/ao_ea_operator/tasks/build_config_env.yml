@@ -1,0 +1,54 @@
+---
+# Build Subscription.spec.config.env from script images plus optional
+# RELATED_IMAGE_* operand overrides. Preserves unrelated env entries when
+# reconciling an existing Subscription.
+
+- name: Build optional RELATED_IMAGE operand overrides
+  ansible.builtin.set_fact:
+    ao_related_image_env: >-
+      {{
+        (
+          [{'name': 'RELATED_IMAGE_BACKEND', 'value': ao_related_image_backend}]
+          if (ao_related_image_backend | default('') | length) > 0 else []
+        )
+        + (
+          [{'name': 'RELATED_IMAGE_UI', 'value': ao_related_image_ui}]
+          if (ao_related_image_ui | default('') | length) > 0 else []
+        )
+        + (
+          [{'name': 'RELATED_IMAGE_TEMPORAL', 'value': ao_related_image_temporal}]
+          if (ao_related_image_temporal | default('') | length) > 0 else []
+        )
+        + (
+          [{'name': 'RELATED_IMAGE_EXECUTION_PLANE', 'value': ao_related_image_execution_plane}]
+          if (ao_related_image_execution_plane | default('') | length) > 0 else []
+        )
+      }}
+
+- name: Compose managed operator config env
+  ansible.builtin.set_fact:
+    ao_operator_managed_env: "{{ ao_script_image_env + ao_related_image_env }}"
+
+- name: Seed operator config env for create (no prior Subscription env)
+  ansible.builtin.set_fact:
+    ao_operator_config_env: "{{ ao_operator_managed_env }}"
+  when: (subscription_config_env | default([]) | length) == 0
+
+- name: Merge managed env onto preserved unrelated Subscription env
+  ansible.builtin.set_fact:
+    ao_operator_config_env: >-
+      {{
+        (
+          subscription_config_env | default([])
+          | rejectattr('name', 'defined')
+          | list
+        )
+        + (
+          subscription_config_env | default([])
+          | selectattr('name', 'defined')
+          | rejectattr('name', 'in', ao_operator_managed_env_names)
+          | list
+        )
+        + ao_operator_managed_env
+      }}
+  when: (subscription_config_env | default([]) | length) > 0

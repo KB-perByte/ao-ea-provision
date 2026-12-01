@@ -1,0 +1,60 @@
+---
+# Cluster-free: Subscription classification by deploy mode.
+
+- name: Classify mocked Subscriptions
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    ao_operator_package: automation-orchestrator-operator
+    ao_deploy_mode: early-access
+    operator_ns: automation-orchestrator-operator-system
+    all_subscriptions:
+      resources:
+        - metadata:
+            name: automation-orchestrator-operator
+            namespace: automation-orchestrator-operator-system
+            labels:
+              ao.ea.provision/mode: early-access
+          spec:
+            name: automation-orchestrator-operator
+        - metadata:
+            name: ao-stable-sub
+            namespace: ao-stable-operator
+            labels:
+              ao.ea.provision/mode: stable
+          spec:
+            name: automation-orchestrator-operator
+        - metadata:
+            name: ao-feat-a-sub
+            namespace: ao-feat-a-operator
+            labels:
+              ao.ea.provision/mode: feature
+              ao.ea.provision/feature: a
+          spec:
+            name: automation-orchestrator-operator
+        - metadata:
+            name: ao-feat-b-sub
+            namespace: ao-feat-b-operator
+            labels:
+              ao.ea.provision/mode: feature
+              ao.ea.provision/feature: b
+          spec:
+            name: automation-orchestrator-operator
+  tasks:
+    - name: Count subscriptions
+      ansible.builtin.include_role:
+        name: ao_ea_operator
+        tasks_from: count_subscriptions
+
+    - name: Require per-mode counts and early-access mode count
+      ansible.builtin.assert:
+        that:
+          - ao_subscription_count | int == 4
+          - ao_ea_subscription_count | int == 1
+          - ao_stable_subscription_count | int == 1
+          - ao_feature_subscription_count | int == 2
+          - ao_mode_subscription_count | int == 1
+        fail_msg: >-
+          count_subscriptions must classify early-access, stable, and
+          feature modes so each can coexist.

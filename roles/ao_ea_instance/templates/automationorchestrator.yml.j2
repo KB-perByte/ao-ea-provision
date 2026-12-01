@@ -3,6 +3,13 @@ kind: AutomationOrchestrator
 metadata:
   name: {{ ao_name }}
   namespace: {{ app_ns }}
+{% set _labels = ao_deploy_resource_labels | default(feature_resource_labels | default({})) %}
+{% if _labels | length > 0 %}
+  labels:
+{% for key, value in _labels.items() %}
+    {{ key }}: {{ value | to_json }}
+{% endfor %}
+{% endif %}
 spec:
   postgres:
     host: {{ pg_service_host }}
@@ -17,3 +24,7 @@ spec:
   ingress:
     type: Route
     host: {{ route_host }}
+{% if (registry_pull_secret_enabled | default(false) | bool) and (registry_secret_name | default('') | length) > 0 %}
+  imagePullSecrets:
+    - name: {{ registry_secret_name }}
+{% endif %}

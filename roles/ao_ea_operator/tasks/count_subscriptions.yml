@@ -1,0 +1,86 @@
+---
+# Classify package Subscriptions by ao.ea.provision/mode.
+# Unlabeled (legacy) Subscriptions count as early-access.
+
+- name: Collect package Subscriptions
+  ansible.builtin.set_fact:
+    ao_package_subscriptions: >-
+      {{
+        all_subscriptions.resources | default([])
+        | selectattr('spec', 'defined')
+        | selectattr('spec.name', 'defined')
+        | selectattr('spec.name', 'equalto', ao_operator_package)
+        | list
+      }}
+
+- name: Initialize subscription class counts
+  ansible.builtin.set_fact:
+    ao_subscription_count: "{{ ao_package_subscriptions | length }}"
+    ao_ea_subscription_count: 0
+    ao_stable_subscription_count: 0
+    ao_feature_subscription_count: 0
+    ao_mode_subscription_count: 0
+    ao_same_operator_ns_subscription_count: 0
+
+- name: Count Subscriptions by deploy mode
+  ansible.builtin.set_fact:
+    ao_ea_subscription_count: >-
+      {{
+        ao_ea_subscription_count | int
+        + (
+          1
+          if (
+            (item.metadata.labels | default({}))['ao.ea.provision/mode']
+            | default('early-access')
+          ) == 'early-access'
+          else 0
+        )
+      }}
+    ao_stable_subscription_count: >-
+      {{
+        ao_stable_subscription_count | int
+        + (
+          1
+          if (
+            (item.metadata.labels | default({}))['ao.ea.provision/mode']
+            | default('')
+          ) == 'stable'
+          else 0
+        )
+      }}
+    ao_feature_subscription_count: >-
+      {{
+        ao_feature_subscription_count | int
+        + (
+          1
+          if (
+            (item.metadata.labels | default({}))['ao.ea.provision/mode']
+            | default('')
+          ) == 'feature'
+          else 0
+        )
+      }}
+    ao_same_operator_ns_subscription_count: >-
+      {{
+        ao_same_operator_ns_subscription_count | int
+        + (
+          1
+          if (item.metadata.namespace | default('')) == operator_ns
+          else 0
+        )
+      }}
+  loop: "{{ ao_package_subscriptions }}"
+  loop_control:
+    label: >-
+      {{ item.metadata.namespace | default('?') }}/{{ item.metadata.name | default('?') }}
+
+- name: Count Subscriptions for the active deploy mode
+  ansible.builtin.set_fact:
+    ao_mode_subscription_count: >-
+      {{
+        ao_feature_subscription_count if ao_deploy_mode == 'feature'
+        else (
+          ao_stable_subscription_count if ao_deploy_mode == 'stable'
+          else ao_ea_subscription_count
+        )
+      }}

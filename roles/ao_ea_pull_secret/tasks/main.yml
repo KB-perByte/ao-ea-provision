@@ -1,0 +1,88 @@
+---
+# Create kubernetes.io/dockerconfigjson pull secrets in the requested namespaces
+# and attach them to the default ServiceAccount for pod pulls.
+
+- name: Run pull-secret guards
+  ansible.builtin.include_tasks: guards.yml
+
+- name: Ensure registry pull secrets
+  when: registry_pull_secret_enabled | bool
+  module_defaults:
+    group/kubernetes.core.k8s:
+      host: "{{ cluster_api }}"
+      api_key: "{{ k8s_api_key | default(omit) }}"
+      kubeconfig: "{{ k8s_kubeconfig | default(omit) }}"
+      validate_certs: "{{ k8s_validate_certs }}"
+  block:
+    - name: Build dockerconfigjson auth payload
+      ansible.builtin.set_fact:
+        registry_dockerconfig_json: >-
+          {{
+            {
+              'auths': {
+                registry_host: {
+                  'username': registry_username,
+                  'password': registry_password,
+                  'auth': (registry_username ~ ':' ~ registry_password) | b64encode
+                }
+              }
+            } | to_json
+          }}
+
+    - name: Ensure target namespaces exist before pull secrets
+      kubernetes.core.k8s:
+        state: present
+        definition:
+          apiVersion: v1
+          kind: Namespace
+          metadata:
+            name: "{{ item }}"
+            labels: "{{ feature_resource_labels | default({}) }}"
+      loop: "{{ registry_pull_secret_namespaces | unique | list }}"
+      loop_control:
+        label: "{{ item }}"
+
+    - name: Apply registry pull secret in each namespace
+      kubernetes.core.k8s:
+        state: present
+        definition:
+          apiVersion: v1
+          kind: Secret
+          metadata:
+            name: "{{ registry_secret_name }}"
+            namespace: "{{ item }}"
+            labels: "{{ feature_resource_labels | default({}) }}"
+          type: kubernetes.io/dockerconfigjson
+          data:
+            .dockerconfigjson: "{{ registry_dockerconfig_json | b64encode }}"
+      loop: "{{ registry_pull_secret_namespaces | unique | list }}"
+      loop_control:
+        label: "{{ item }}"
+
+    - name: Ensure default ServiceAccount exists in each namespace
+      kubernetes.core.k8s:
+        state: present
+        definition:
+          apiVersion: v1
+          kind: ServiceAccount
+          metadata:
+            name: default
+            namespace: "{{ item }}"
+      loop: "{{ registry_pull_secret_namespaces | unique | list }}"
+      loop_control:
+        label: "{{ item }}"
+
+    - name: Attach pull secret to default ServiceAccount
+      kubernetes.core.k8s:
+        state: present
+        definition:
+          apiVersion: v1
+          kind: ServiceAccount
+          metadata:
+            name: default
+            namespace: "{{ item }}"
+          imagePullSecrets:
+            - name: "{{ registry_secret_name }}"
+      loop: "{{ registry_pull_secret_namespaces | unique | list }}"
+      loop_control:
+        label: "{{ item }}"

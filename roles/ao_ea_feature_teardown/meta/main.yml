@@ -1,0 +1,6 @@
+---
+galaxy_info:
+  role_name: ao_ea_feature_teardown
+  description: Tear down an isolated feature-branch AO stack
+  license: Apache-2.0
+dependencies: []
