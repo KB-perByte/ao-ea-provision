@@ -1,0 +1,33 @@
+---
+# Cluster-free: feature_slug derivation produces isolated namespaces.
+
+- name: Exercise feature name derivation
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    feature_slug: My_Thing.01
+    route_host: ""
+  tasks:
+    - name: Resolve feature names
+      ansible.builtin.include_role:
+        name: ao_ea_common
+        tasks_from: resolve_feature_names
+
+    - name: Require sanitized isolated names
+      ansible.builtin.assert:
+        that:
+          - feature_slug_sanitized == 'my-thing-01'
+          - provision_mode == 'feature'
+          - app_ns == 'ao-feat-my-thing-01'
+          - db_ns == 'ao-feat-my-thing-01-db'
+          - operator_ns == 'ao-feat-my-thing-01-operator'
+          - catalog_source == 'ao-feat-my-thing-01-catalog'
+          - catalog_ns == operator_ns
+          - operator_subscription_name == 'ao-feat-my-thing-01-sub'
+          - pg_service_host == ('ao-postgres.' ~ db_ns ~ '.svc')
+          - feature_resource_labels['ao.ea.provision/mode'] == 'feature'
+          - feature_resource_labels['ao.ea.provision/feature'] == 'my-thing-01'
+        fail_msg: >-
+          resolve_feature_names must sanitize the slug and derive isolated
+          app/db/operator/catalog names labeled as feature.

@@ -1,0 +1,47 @@
+---
+# Derive ao_deploy_mode and resource labels for EA / stable / feature.
+# Modes are mutually isolated by OperatorGroup targetNamespaces + labels.
+
+- name: Require ao_channel
+  ansible.builtin.assert:
+    that:
+      - ao_channel is defined and (ao_channel | length) > 0
+    fail_msg: ao_channel is required (early-access | stable | candidate | …).
+
+- name: Set ao_deploy_mode from provision_mode / ao_channel
+  ansible.builtin.set_fact:
+    ao_deploy_mode: >-
+      {{
+        'feature'
+        if (provision_mode | default('')) == 'feature'
+        else ao_channel
+      }}
+
+- name: Require early-access, stable, or feature deploy mode
+  ansible.builtin.assert:
+    that:
+      - ao_deploy_mode in ['early-access', 'stable', 'feature']
+    fail_msg: >-
+      Unsupported ao_deploy_mode={{ ao_deploy_mode }}. Marketplace installs
+      use ao_channel=early-access or stable. Feature installs set
+      provision_mode=feature (ao_channel may be candidate).
+
+- name: Build deploy resource labels for early-access / stable
+  ansible.builtin.set_fact:
+    ao_deploy_resource_labels:
+      ao.ea.provision/mode: "{{ ao_deploy_mode }}"
+  when: ao_deploy_mode != 'feature'
+
+- name: Build deploy resource labels for feature
+  ansible.builtin.set_fact:
+    ao_deploy_resource_labels: >-
+      {{
+        (feature_resource_labels | default({}))
+        | combine({'ao.ea.provision/mode': 'feature'})
+      }}
+    feature_resource_labels: >-
+      {{
+        (feature_resource_labels | default({}))
+        | combine({'ao.ea.provision/mode': 'feature'})
+      }}
+  when: ao_deploy_mode == 'feature'

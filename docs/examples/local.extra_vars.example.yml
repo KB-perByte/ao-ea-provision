@@ -43,3 +43,25 @@ pg_execution_plane_password: "REPLACE_WITH_EXECUTION_PLANE_PASSWORD"
 
 # Channel override only if Subscription already matches:
 # ao_channel: early-access
+
+# --- Feature-branch deploy (optional; see docs/feature-branch-deploy.md) ---
+# All images are built and pushed locally first. Then:
+#   ansible-playbook playbooks/deploy_feature.yml -e @secrets/local.extra_vars.yml \
+#     -e feature_slug=my-feature -e catalog_image=quay.io/YOU/...-index:TAG \
+#     -e ao_channel=candidate \
+#     -e ao_related_image_backend=quay.io/YOU/...-backend-rhel9:TAG \
+#     -e ao_related_image_ui=quay.io/YOU/...-ui-rhel9:TAG
+#
+# feature_slug: my-feature
+# catalog_image: quay.io/YOU/automation-orchestrator-operator-index:TAG
+# ao_channel: candidate
+# ao_related_image_backend: quay.io/YOU/automation-orchestrator-backend-rhel9:TAG
+# ao_related_image_ui: quay.io/YOU/automation-orchestrator-ui-rhel9:TAG
+# feature_route_host: ao-feat-my-feature.apps.your.cluster
+#
+# Private registry pull secret (also used for CatalogSource + pods):
+# registry_pull_secret_enabled: true
+# registry_host: quay.io
+# registry_username: "REPLACE_WITH_REGISTRY_USER"
+# registry_password: "REPLACE_WITH_REGISTRY_TOKEN_OR_PASSWORD"
+# registry_secret_name: automation-orchestrator-pull-secret

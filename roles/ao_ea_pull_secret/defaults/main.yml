@@ -1,0 +1,6 @@
+---
+k8s_validate_certs: true
+registry_pull_secret_enabled: false
+registry_secret_name: automation-orchestrator-pull-secret
+# Namespaces that receive the pull secret. Feature deploy sets this explicitly.
+registry_pull_secret_namespaces: []

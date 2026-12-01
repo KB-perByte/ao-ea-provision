@@ -1,7 +1,14 @@
 ---
-# OpenShift instance defaults for weekly early-access AO provision.
-# Keep cluster/namespace values here so they can be parameterized later.
-# Never store secrets (OCP tokens, PG passwords, admin passwords) in this repo.
+# OpenShift instance defaults. Never store secrets here.
+#
+# Three isolated deploy modes (dedicated docs):
+#   docs/early-access-deploy.md  — ao_channel=early-access; DB persistence optional
+#   docs/stable-deploy.md        — ao_channel=stable; persistent DB required
+#   docs/feature-branch-deploy.md — provision_mode=feature; most isolated
+#
+# OperatorGroups are always namespace-scoped to app_ns (never AllNamespaces).
+# To run early-access + stable + features on one cluster, use distinct
+# app_ns / db_ns / operator_ns / operator_subscription_name per mode.
 
 cluster_api: ""
 # App project (weekly teardown/recreate of the AO CR). DB project stays separate.
@@ -20,8 +27,9 @@ catalog_source: redhat-operators
 catalog_ns: openshift-marketplace
 operator_ns: automation-orchestrator-operator-system
 operator_subscription_name: automation-orchestrator-operator
-# Create Operator Namespace + OperatorGroup + Subscription when none exist
-# (clean cluster). Never create a second Subscription; never patch channel.
+# Create Operator Namespace + namespace-scoped OperatorGroup + Subscription
+# when none exist for this deploy mode. early-access / stable / feature may
+# coexist with separate namespaces and ao.ea.provision/mode labels.
 operator_install_plan_approval: Automatic
 script_nodes_enabled: true
 pg_pvc_name: data-ao-postgres-0
@@ -40,3 +48,23 @@ pg_temporal_database: temporal
 # applies Secret {ao_name}-execution-plane-database; postconfig enables EP.
 pg_execution_plane_user: execution_plane
 pg_execution_plane_database: execution_plane
+
+# --- Feature-branch deploys (playbooks/deploy_feature.yml) ---
+# Leave empty for marketplace paths. Feature playbooks derive names from
+# feature_slug via roles/ao_ea_common/tasks/resolve_feature_names.yml.
+# Images must already be built locally and pushed to a writable registry
+# (no Konflux). See docs/feature-branch-deploy.md.
+feature_slug: ""
+catalog_image: ""
+ao_related_image_backend: ""
+ao_related_image_ui: ""
+ao_related_image_temporal: ""
+ao_related_image_execution_plane: ""
+# Pull secret for private registries (required when catalog/app images are private).
+registry_pull_secret_enabled: false
+registry_host: ""
+registry_username: ""
+registry_password: ""
+registry_secret_name: automation-orchestrator-pull-secret
+feature_destroy_db: false
+destroy_feature_db_confirm_phrase: DESTROY-FEATURE-DB

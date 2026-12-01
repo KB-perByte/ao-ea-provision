@@ -1,0 +1,13 @@
+---
+k8s_validate_certs: true
+feature_teardown_wait_timeout: 600
+feature_teardown_wait_delay: 10
+feature_destroy_db: false
+destroy_feature_db_confirm_phrase: DESTROY-FEATURE-DB
+# Hard deny list — never tear these down even if misconfigured.
+feature_teardown_forbidden_namespaces:
+  - automation-orchestrator-operator-system
+  - openshift-marketplace
+  - openshift-operators
+feature_teardown_forbidden_catalog_sources:
+  - redhat-operators

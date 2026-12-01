@@ -1,10 +1,13 @@
 ---
-# Ensure the AO Operator is installed for ao_channel.
-# - Clean cluster (no AO Subscription): create Namespace + OperatorGroup +
-#   Subscription, wait for AtLatestKnown + CSV Succeeded.
-# - Existing Subscription: reconcile channel to ao_channel when
-#   operator_manage_channel=true, wait for latest healthy CSV.
-# - Never create a second Subscription.
+# Ensure the AO Operator is installed for ao_channel / feature mode.
+# OperatorGroup is always namespace-scoped to app_ns (never AllNamespaces).
+# Uniqueness is per ao_deploy_mode so early-access, stable, and feature
+# stacks can coexist with separate operator namespaces.
+
+- name: Resolve deploy mode and isolation labels
+  ansible.builtin.include_role:
+    name: ao_ea_common
+    tasks_from: resolve_deploy_mode
 
 - name: Run operator ensure guards
   ansible.builtin.include_tasks: guards.yml
@@ -17,6 +20,16 @@
       kubeconfig: "{{ k8s_kubeconfig | default(omit) }}"
       validate_certs: "{{ k8s_validate_certs }}"
   block:
+    - name: Ensure app namespace exists for namespace-scoped OperatorGroup
+      kubernetes.core.k8s:
+        state: present
+        definition:
+          apiVersion: v1
+          kind: Namespace
+          metadata:
+            name: "{{ app_ns }}"
+            labels: "{{ ao_deploy_resource_labels | default({}) }}"
+
     - name: Get the named AO Subscription
       kubernetes.core.k8s_info:
         api_version: operators.coreos.com/v1alpha1
@@ -30,6 +43,7 @@
         subscription_exists: "{{ (ao_sub_query.resources | default([])) | length > 0 }}"
         operator_created: false
         operator_channel_reconciled: false
+        subscription_config_env: "{{ ao_sub_query.resources[0].spec.config.env | default([]) if (ao_sub_query.resources | default([]) | length > 0) else [] }}"
 
     - name: List Subscriptions cluster-wide
       kubernetes.core.k8s_info:
@@ -37,25 +51,28 @@
         kind: Subscription
       register: all_subscriptions
 
-    - name: Count AO operator Subscriptions
-      ansible.builtin.set_fact:
-        ao_subscription_count: "{{ (all_subscriptions.resources | default([]) | map(attribute='spec') | selectattr('name', 'defined') | map(attribute='name') | select('equalto', ao_operator_package) | list) | length }}"
+    - name: Classify package Subscriptions by deploy mode
+      ansible.builtin.include_tasks: count_subscriptions.yml
 
-    - name: Refuse duplicate AO Subscriptions
+    - name: Refuse duplicate Subscriptions for this deploy mode
       ansible.builtin.assert:
         that:
-          - (ao_subscription_count | int) <= 1
+          - (ao_mode_subscription_count | int) <= 1
         fail_msg: >-
-          Found {{ ao_subscription_count }} Subscription(s) for package
-          {{ ao_operator_package }} (want 0 on a clean install or exactly 1).
-          Remove duplicates before re-running. Never create a second
-          Subscription.
+          Found {{ ao_mode_subscription_count }} Subscription(s) for deploy
+          mode {{ ao_deploy_mode }} (package {{ ao_operator_package }}).
+          Want 0 on first install or exactly 1. early-access, stable, and
+          feature modes may coexist when each uses its own operator_ns /
+          app_ns and labels.
 
-    - name: Create the AO Operator on a clean cluster
+    - name: Build Subscription config env (script + related images)
+      ansible.builtin.include_tasks: build_config_env.yml
+
+    - name: Create the AO Operator when the named Subscription is absent
       ansible.builtin.include_tasks: create_operator.yml
       when:
         - not (subscription_exists | bool)
-        - (ao_subscription_count | int) == 0
+        - (ao_mode_subscription_count | int) == 0
 
     - name: Re-query the named Subscription after optional create
       kubernetes.core.k8s_info:
@@ -76,6 +93,12 @@
         subscription_state: "{{ ao_sub_query.resources[0].status.state | default('') }}"
         installed_csv: "{{ ao_sub_query.resources[0].status.installedCSV | default('') }}"
         subscription_config_env: "{{ ao_sub_query.resources[0].spec.config.env | default([]) }}"
+      when: subscription_exists | bool
+
+    - name: Reconcile OperatorGroup to keep namespace scope + labels
+      kubernetes.core.k8s:
+        state: present
+        definition: "{{ lookup('template', 'operator_group.yml.j2') }}"
       when: subscription_exists | bool
 
     - name: Reconcile existing Subscription channel and image settings
@@ -110,15 +133,14 @@
       ansible.builtin.include_tasks: wait_operator_healthy.yml
       when: subscription_exists | bool
 
-    - name: Refresh AO Subscription count
+    - name: Refresh AO Subscription list
       kubernetes.core.k8s_info:
         api_version: operators.coreos.com/v1alpha1
         kind: Subscription
-      register: all_subscriptions_after
+      register: all_subscriptions
 
-    - name: Record AO Subscription count after ensure
-      ansible.builtin.set_fact:
-        ao_subscription_count: "{{ (all_subscriptions_after.resources | default([]) | map(attribute='spec') | selectattr('name', 'defined') | map(attribute='name') | select('equalto', ao_operator_package) | list) | length }}"
+    - name: Reclassify package Subscriptions by deploy mode after ensure
+      ansible.builtin.include_tasks: count_subscriptions.yml
 
 - name: Assert Subscription channel, CSV, and uniqueness
   ansible.builtin.include_tasks: operator_assert.yml

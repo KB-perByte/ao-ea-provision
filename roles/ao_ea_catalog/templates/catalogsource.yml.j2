@@ -1,0 +1,23 @@
+apiVersion: operators.coreos.com/v1alpha1
+kind: CatalogSource
+metadata:
+  name: {{ catalog_source }}
+  namespace: {{ catalog_ns }}
+{% if feature_resource_labels is defined and (feature_resource_labels | length) > 0 %}
+  labels:
+{% for key, value in feature_resource_labels.items() %}
+    {{ key }}: {{ value | to_json }}
+{% endfor %}
+{% endif %}
+spec:
+  sourceType: grpc
+  image: {{ catalog_image }}
+  displayName: {{ catalog_display_name }}
+  publisher: {{ catalog_publisher }}
+  updateStrategy:
+    registryPoll:
+      interval: {{ catalog_poll_interval }}
+{% if (registry_pull_secret_enabled | default(false) | bool) and (registry_secret_name | default('') | length) > 0 %}
+  secrets:
+    - {{ registry_secret_name }}
+{% endif %}

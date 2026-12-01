@@ -1,0 +1,53 @@
+---
+# Static contract: feature deploy/teardown playbooks wire the right stages.
+
+- name: Assert feature wrapper playbooks
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    feature_sources:
+      - "{{ playbook_dir }}/../playbooks/deploy_feature.yml"
+      - "{{ playbook_dir }}/../playbooks/teardown_feature.yml"
+  tasks:
+    - name: Load feature playbooks
+      ansible.builtin.slurp:
+        src: "{{ item }}"
+      loop: "{{ feature_sources }}"
+      register: feature_slurps
+
+    - name: Decode feature playbooks
+      ansible.builtin.set_fact:
+        deploy_text: "{{ feature_slurps.results[0].content | b64decode }}"
+        teardown_text: "{{ feature_slurps.results[1].content | b64decode }}"
+
+    - name: Require deploy_feature stages and isolation hooks
+      ansible.builtin.assert:
+        that:
+          - "'provision_mode: feature' in deploy_text"
+          - "'resolve_feature_names' in deploy_text"
+          - "'ao_ea_pull_secret' in deploy_text"
+          - "'ao_ea_catalog' in deploy_text"
+          - "'ao_ea_operator' in deploy_text"
+          - "'ao_ea_postgres' in deploy_text"
+          - "'ao_ea_secrets' in deploy_text"
+          - "'ao_ea_instance' in deploy_text"
+          - "'ao_ea_postconfig' in deploy_text"
+          - "'ao_ea_health' in deploy_text"
+          - "'ao_ea_admin' in deploy_text"
+          - deploy_text.index('ao_ea_catalog') < deploy_text.index('ao_ea_operator')
+          - deploy_text.index('ao_ea_pull_secret') < deploy_text.index('ao_ea_catalog')
+          - "'no Konflux' in deploy_text or 'locally' in deploy_text"
+        fail_msg: >-
+          deploy_feature.yml must resolve names, create pull secrets and
+          catalog before the operator, then run the standard AO stages.
+
+    - name: Require teardown_feature uses the feature teardown role
+      ansible.builtin.assert:
+        that:
+          - "'resolve_feature_names' in teardown_text"
+          - "'ao_ea_feature_teardown' in teardown_text"
+          - "'DESTROY-FEATURE-DB' in teardown_text"
+        fail_msg: >-
+          teardown_feature.yml must resolve names and call
+          ao_ea_feature_teardown with documented DB wipe confirmation.

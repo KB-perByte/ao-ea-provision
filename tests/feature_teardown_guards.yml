@@ -1,0 +1,64 @@
+---
+# Cluster-free feature teardown guards (keep DB vs protected targets).
+
+- name: Exercise feature teardown guards without destroying EA targets
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    cluster_api: https://api.example.com:6443
+    feature_slug_sanitized: demo
+    app_ns: ao-feat-demo
+    db_ns: ao-feat-demo-db
+    operator_ns: ao-feat-demo-operator
+    catalog_ns: ao-feat-demo-operator
+    catalog_source: ao-feat-demo-catalog
+    operator_subscription_name: ao-feat-demo-sub
+    ao_name: my-orchestrator
+    feature_destroy_db: false
+  tasks:
+    - name: Run feature teardown guards (keep DB)
+      ansible.builtin.include_role:
+        name: ao_ea_feature_teardown
+        tasks_from: guards
+
+    - name: Require fail-closed teardown completion flag
+      ansible.builtin.assert:
+        that:
+          - not (feature_teardown_completed | bool)
+        fail_msg: Guards must leave feature_teardown_completed false.
+
+- name: Refuse feature teardown of marketplace catalog names
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    cluster_api: https://api.example.com:6443
+    feature_slug_sanitized: demo
+    app_ns: ao-feat-demo
+    db_ns: ao-feat-demo-db
+    operator_ns: ao-feat-demo-operator
+    catalog_ns: openshift-marketplace
+    catalog_source: redhat-operators
+    operator_subscription_name: ao-feat-demo-sub
+    ao_name: my-orchestrator
+    feature_destroy_db: false
+  tasks:
+    - name: Expect protected-target refusal
+      block:
+        - name: Run guards against forbidden catalog
+          ansible.builtin.include_role:
+            name: ao_ea_feature_teardown
+            tasks_from: guards
+
+        - name: Fail if guards accepted marketplace targets
+          ansible.builtin.fail:
+            msg: Guards must refuse redhat-operators / openshift-marketplace.
+      rescue:
+        - name: Confirm refusal from assert
+          ansible.builtin.assert:
+            that:
+              - "'Refusing feature teardown' in (ansible_failed_result.msg | default(''))"
+            fail_msg: >-
+              Expected feature teardown guards to refuse protected targets;
+              got {{ ansible_failed_result.msg | default(ansible_failed_result) }}.

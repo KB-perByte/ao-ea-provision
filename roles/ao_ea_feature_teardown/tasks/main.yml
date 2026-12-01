@@ -1,0 +1,189 @@
+---
+# Tear down one feature stack. Never touches EA marketplace resources.
+
+- name: Run feature teardown guards
+  ansible.builtin.include_tasks: guards.yml
+
+- name: Destroy feature stack resources
+  module_defaults:
+    group/kubernetes.core.k8s:
+      host: "{{ cluster_api }}"
+      api_key: "{{ k8s_api_key | default(omit) }}"
+      kubeconfig: "{{ k8s_kubeconfig | default(omit) }}"
+      validate_certs: "{{ k8s_validate_certs }}"
+  block:
+    - name: Check whether the feature app namespace exists
+      kubernetes.core.k8s_info:
+        api_version: v1
+        kind: Namespace
+        name: "{{ app_ns }}"
+      register: feature_app_ns
+
+    - name: Delete AutomationOrchestrator CR if present
+      kubernetes.core.k8s:
+        api_version: aap.ansible.com/v1alpha1
+        kind: AutomationOrchestrator
+        name: "{{ ao_name }}"
+        namespace: "{{ app_ns }}"
+        state: absent
+        wait: true
+        wait_timeout: "{{ feature_teardown_wait_timeout | int }}"
+      when: (feature_app_ns.resources | default([])) | length > 0
+
+    - name: Wait until operator-owned Deployments in app_ns are gone
+      kubernetes.core.k8s_info:
+        api_version: apps/v1
+        kind: Deployment
+        namespace: "{{ app_ns }}"
+        label_selectors:
+          - "app.kubernetes.io/instance={{ ao_name }}"
+          - "app.kubernetes.io/managed-by=automation-orchestrator-operator"
+      register: feature_leftover_deployments
+      until: (feature_leftover_deployments.resources | default([])) | length == 0
+      retries: "{{ ((feature_teardown_wait_timeout | int) / (feature_teardown_wait_delay | int)) | int }}"
+      delay: "{{ feature_teardown_wait_delay | int }}"
+      when: (feature_app_ns.resources | default([])) | length > 0
+
+    - name: Get the feature Subscription
+      kubernetes.core.k8s_info:
+        api_version: operators.coreos.com/v1alpha1
+        kind: Subscription
+        name: "{{ operator_subscription_name }}"
+        namespace: "{{ operator_ns }}"
+      register: feature_sub
+
+    - name: Record installed CSV before Subscription delete
+      ansible.builtin.set_fact:
+        feature_installed_csv: >-
+          {{
+            feature_sub.resources[0].status.installedCSV | default('')
+            if (feature_sub.resources | default([]) | length > 0)
+            else ''
+          }}
+
+    - name: Delete feature Subscription
+      kubernetes.core.k8s:
+        api_version: operators.coreos.com/v1alpha1
+        kind: Subscription
+        name: "{{ operator_subscription_name }}"
+        namespace: "{{ operator_ns }}"
+        state: absent
+        wait: true
+        wait_timeout: "{{ feature_teardown_wait_timeout | int }}"
+
+    - name: Delete feature ClusterServiceVersion when known
+      kubernetes.core.k8s:
+        api_version: operators.coreos.com/v1alpha1
+        kind: ClusterServiceVersion
+        name: "{{ feature_installed_csv }}"
+        namespace: "{{ operator_ns }}"
+        state: absent
+        wait: true
+        wait_timeout: "{{ feature_teardown_wait_timeout | int }}"
+      when: (feature_installed_csv | default('') | length) > 0
+
+    - name: Delete feature OperatorGroup
+      kubernetes.core.k8s:
+        api_version: operators.coreos.com/v1
+        kind: OperatorGroup
+        name: "{{ operator_subscription_name }}"
+        namespace: "{{ operator_ns }}"
+        state: absent
+        wait: true
+        wait_timeout: "{{ feature_teardown_wait_timeout | int }}"
+
+    - name: Delete feature CatalogSource
+      kubernetes.core.k8s:
+        api_version: operators.coreos.com/v1alpha1
+        kind: CatalogSource
+        name: "{{ catalog_source }}"
+        namespace: "{{ catalog_ns }}"
+        state: absent
+        wait: true
+        wait_timeout: "{{ feature_teardown_wait_timeout | int }}"
+
+    - name: Delete feature app namespace
+      kubernetes.core.k8s:
+        api_version: v1
+        kind: Namespace
+        name: "{{ app_ns }}"
+        state: absent
+        wait: true
+        wait_timeout: "{{ feature_teardown_wait_timeout | int }}"
+
+    - name: Delete feature operator namespace
+      kubernetes.core.k8s:
+        api_version: v1
+        kind: Namespace
+        name: "{{ operator_ns }}"
+        state: absent
+        wait: true
+        wait_timeout: "{{ feature_teardown_wait_timeout | int }}"
+
+    - name: Delete catalog namespace when distinct from operator/app/db
+      kubernetes.core.k8s:
+        api_version: v1
+        kind: Namespace
+        name: "{{ catalog_ns }}"
+        state: absent
+        wait: true
+        wait_timeout: "{{ feature_teardown_wait_timeout | int }}"
+      when:
+        - catalog_ns != operator_ns
+        - catalog_ns != app_ns
+        - catalog_ns != db_ns
+
+    - name: Optionally destroy feature PostgreSQL namespace and data
+      when: feature_destroy_db | bool
+      block:
+        - name: Delete feature DB StatefulSet
+          kubernetes.core.k8s:
+            api_version: apps/v1
+            kind: StatefulSet
+            name: "{{ pg_service_name }}"
+            namespace: "{{ db_ns }}"
+            state: absent
+            wait: true
+            wait_timeout: "{{ feature_teardown_wait_timeout | int }}"
+
+        - name: Delete feature DB PVC
+          kubernetes.core.k8s:
+            api_version: v1
+            kind: PersistentVolumeClaim
+            name: "{{ pg_pvc_name }}"
+            namespace: "{{ db_ns }}"
+            state: absent
+            wait: true
+            wait_timeout: "{{ feature_teardown_wait_timeout | int }}"
+
+        - name: Delete feature DB namespace
+          kubernetes.core.k8s:
+            api_version: v1
+            kind: Namespace
+            name: "{{ db_ns }}"
+            state: absent
+            wait: true
+            wait_timeout: "{{ feature_teardown_wait_timeout | int }}"
+
+    - name: Explain when feature DB was kept
+      ansible.builtin.debug:
+        msg: >-
+          Kept feature DB namespace {{ db_ns }} (feature_destroy_db=false).
+          Pass -e feature_destroy_db=true
+          -e destroy_confirm={{ destroy_feature_db_confirm_phrase }}
+          to wipe it.
+      when: not (feature_destroy_db | bool)
+
+    - name: Mark feature teardown complete
+      ansible.builtin.set_fact:
+        feature_teardown_completed: true
+
+    - name: Show feature teardown result
+      ansible.builtin.debug:
+        msg:
+          feature_slug: "{{ feature_slug_sanitized }}"
+          feature_teardown_completed: "{{ feature_teardown_completed }}"
+          feature_destroy_db: "{{ feature_destroy_db }}"
+          app_ns: "{{ app_ns }}"
+          operator_ns: "{{ operator_ns }}"
+          db_ns: "{{ db_ns }}"

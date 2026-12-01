@@ -38,6 +38,21 @@ survey for tokens or passwords.
 `playbooks/safety_assert.yml` is a local guard wrapper, not a Job
 Template.
 
+### Optional feature-branch Job Templates
+
+Isolated feature stacks (local image builds, no Konflux) use separate
+playbooks. Full runbook: [feature-branch-deploy.md](feature-branch-deploy.md).
+
+| JT name | Playbook |
+|---|---|
+| `ea-deploy-feature` | `playbooks/deploy_feature.yml` |
+| `ea-teardown-feature` | `playbooks/teardown_feature.yml` |
+
+Survey (non-secret): `feature_slug`, `catalog_image`, `ao_channel`
+(usually `candidate`), `ao_related_image_backend`, `ao_related_image_ui`,
+`feature_route_host`. Inject registry username/password and PG passwords
+via credentials / vault — never surveys. Keep EA JTs above unchanged.
+
 ## Credentials (no secret values)
 
 Attach the same credentials to every JT. Inject secrets via Controller

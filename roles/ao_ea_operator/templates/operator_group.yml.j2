@@ -3,4 +3,16 @@ kind: OperatorGroup
 metadata:
   name: {{ operator_subscription_name }}
   namespace: {{ operator_ns }}
-spec: {}
+{% set _labels = ao_deploy_resource_labels | default(feature_resource_labels | default({})) %}
+{% if _labels | length > 0 %}
+  labels:
+{% for key, value in _labels.items() %}
+    {{ key }}: {{ value | to_json }}
+{% endfor %}
+{% endif %}
+spec:
+  # Always namespace-scoped: this Subscription only reconciles CRs in app_ns.
+  # Never use empty spec (AllNamespaces) — that would watch feature / other
+  # mode namespaces and break isolation.
+  targetNamespaces:
+    - {{ app_ns }}

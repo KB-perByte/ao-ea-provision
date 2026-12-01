@@ -25,3 +25,19 @@ ao_script_image_env:
     value: "{{ ao_script_python_image_reference }}"
   - name: RELATED_IMAGE_SCRIPT_BASH
     value: "{{ ao_script_bash_image_reference }}"
+
+# Optional operand image overrides (feature deploys). Empty by default so the
+# EA marketplace path is unchanged.
+ao_related_image_backend: ""
+ao_related_image_ui: ""
+ao_related_image_temporal: ""
+ao_related_image_execution_plane: ""
+
+# Env var names managed by this role (stripped then re-applied on reconcile).
+ao_operator_managed_env_names:
+  - RELATED_IMAGE_SCRIPT_PYTHON
+  - RELATED_IMAGE_SCRIPT_BASH
+  - RELATED_IMAGE_BACKEND
+  - RELATED_IMAGE_UI
+  - RELATED_IMAGE_TEMPORAL
+  - RELATED_IMAGE_EXECUTION_PLANE

@@ -1,0 +1,30 @@
+---
+# Tear down one feature-branch stack. Does not touch the EA weekly install.
+# Keeps the feature DB namespace/PVC unless feature_destroy_db is confirmed.
+#
+#   ansible-playbook playbooks/teardown_feature.yml \
+#     -e @secrets/local.extra_vars.yml \
+#     -e feature_slug=my-feature
+#
+# Full wipe including DB:
+#   ansible-playbook playbooks/teardown_feature.yml \
+#     -e @secrets/local.extra_vars.yml \
+#     -e feature_slug=my-feature \
+#     -e feature_destroy_db=true \
+#     -e destroy_confirm=DESTROY-FEATURE-DB
+
+- name: Tear down feature-branch Automation Orchestrator
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    provision_mode: feature
+  tasks:
+    - name: Resolve feature namespaces and OLM object names
+      ansible.builtin.include_role:
+        name: ao_ea_common
+        tasks_from: resolve_feature_names
+
+    - name: Tear down the feature stack
+      ansible.builtin.include_role:
+        name: ao_ea_feature_teardown

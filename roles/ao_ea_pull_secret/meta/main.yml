@@ -1,0 +1,6 @@
+---
+galaxy_info:
+  role_name: ao_ea_pull_secret
+  description: Create and link private registry pull secrets for feature deploys
+  license: Apache-2.0
+dependencies: []

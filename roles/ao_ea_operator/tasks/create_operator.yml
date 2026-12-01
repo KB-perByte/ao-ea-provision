@@ -1,7 +1,8 @@
 ---
-# First-time install only. Callers must already know there is no AO
-# Subscription cluster-wide. Channel reconcile for existing Subs is in
-# reconcile_channel.yml.
+# First-time install for the named Subscription only. Callers must have
+# zero Subscriptions for the active ao_deploy_mode. early-access, stable,
+# and feature modes coexist via separate operator_ns + app_ns and a
+# namespace-scoped OperatorGroup. Channel reconcile is in reconcile_channel.yml.
 
 - name: Ensure the operator namespace exists
   kubernetes.core.k8s:
