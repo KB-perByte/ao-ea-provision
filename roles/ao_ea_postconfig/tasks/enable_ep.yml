@@ -1,7 +1,8 @@
 ---
-# Reconciler-safe Execution Plane opt-in. Prefer a live CR field when
-# present. Else apply admin-settings ENABLE_EXECUTION_PLANE when the EP
-# database Secret already exists. Never patch the worker Deployment.
+# Reconciler-safe Execution Plane + Script-node gate opt-in.
+# Prefer a live CR field when present. Always ensure admin-settings has
+# ENABLE_EXECUTION_PLANE and APP_SCRIPT_NODES_ENABLED (envFrom). Never
+# patch the worker Deployment container env (operator SSA overwrites it).
 
 - name: Enable Execution Plane via CR field when the live spec has one
   kubernetes.core.k8s:
@@ -17,7 +18,7 @@
           enabled: true
   when:
     - cr_has_ep_field | bool
-    - not (worker_script_nodes_enabled | bool)
+    - not (worker_ep_ready | bool)
     - not (ep_enabled | bool)
 
 - name: Mark EP enablement requested via CR field
@@ -25,28 +26,42 @@
     ep_enabled: true
   when:
     - cr_has_ep_field | bool
-    - not (worker_script_nodes_enabled | bool)
+    - not (worker_ep_ready | bool)
 
-- name: Apply admin-settings ENABLE_EXECUTION_PLANE
+- name: Remember whether the script gate was missing before apply
+  ansible.builtin.set_fact:
+    script_gate_was_missing: "{{ not (script_nodes_gate_ready | default(false) | bool) }}"
+
+- name: Apply admin-settings ENABLE_EXECUTION_PLANE + APP_SCRIPT_NODES_ENABLED
   kubernetes.core.k8s:
     state: present
     definition: "{{ lookup('template', 'admin_settings.yml.j2') }}"
+  register: admin_settings_apply
   when:
-    - not (worker_script_nodes_enabled | bool)
-    - not (ep_enabled | bool)
-    - not (cr_has_ep_field | bool)
     - ep_db_secret_present | bool
     - ep_db_secret_keys_ok | bool
+    - (not (ep_enabled | bool)) or (not (script_nodes_gate_ready | bool))
 
-- name: Mark EP enablement requested via admin-settings
+- name: Refresh admin-settings facts after apply
   ansible.builtin.set_fact:
+    admin_settings_data: "{{ (admin_settings_data | default({})) | combine({ep_enable_key: 'true', script_nodes_env_name: 'true'}) }}"
     ep_enabled: true
+    admin_script_nodes_enabled: true
+    script_nodes_gate_ready: true
+    worker_script_nodes_enabled: true
   when:
-    - not (worker_script_nodes_enabled | bool)
     - ep_db_secret_present | bool
     - ep_db_secret_keys_ok | bool
-    - not (cr_has_ep_field | bool)
+    - (not (ep_enabled | bool)) or (script_gate_was_missing | bool)
+    - (admin_settings_apply is defined) and (admin_settings_apply is not skipped)
 
-- name: Record whether to wait for the reconciler to set worker env
+- name: Restart AO Deployments so admin-settings envFrom is picked up
+  ansible.builtin.include_tasks: restart_for_envfrom.yml
+  when:
+    - script_gate_was_missing | default(false) | bool
+    - admin_script_nodes_enabled | default(false) | bool
+    - worker_exists | default(false) | bool
+
+- name: Record whether to wait for the reconciler to wire APP_EP_API_URL
   ansible.builtin.set_fact:
-    should_wait_for_script_nodes: "{{ (not (worker_script_nodes_enabled | bool)) and (ep_enabled | bool) }}"
+    should_wait_for_script_nodes: "{{ (not (worker_ep_ready | default(false) | bool)) and (ep_enabled | bool) }}"

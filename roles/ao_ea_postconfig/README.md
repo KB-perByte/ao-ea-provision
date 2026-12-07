@@ -5,15 +5,26 @@ worker. Job Template: `ea-postconfig`.
 
 ## Chosen method
 
-When Execution Plane is enabled, the operator updates `{ao_name}-worker`.
-That opt-in is not a public `AutomationOrchestrator` CR field. The
-reconciler reads `{ao_name}-admin-settings`
-(`ENABLE_EXECUTION_PLANE=true`) and SSA-applies worker env.
+When Execution Plane is enabled, the operator updates `{ao_name}-worker`
+(sets `APP_EP_API_URL`, and on newer builds also
+`APP_SCRIPT_NODES_ENABLED`). That opt-in is not a public
+`AutomationOrchestrator` CR field. The reconciler reads
+`{ao_name}-admin-settings` (`ENABLE_EXECUTION_PLANE=true`) and
+SSA-applies worker env.
 
-Success signals on the worker (either is enough):
+Syntara still requires `APP_SCRIPT_NODES_ENABLED=true` for Script node
+activities. Early-access operator CSVs often omit that env, so this role
+also writes `APP_SCRIPT_NODES_ENABLED=true` into the same admin-settings
+ConfigMap (backend/worker `envFrom`) and restarts those Deployments so
+pods pick it up. It does **not** patch worker container env directly
+(operator SSA would revert that).
 
-- `APP_SCRIPT_NODES_ENABLED=true` (newer operator builds)
-- `APP_EP_API_URL` set (some early-access CSVs omit the former)
+Success requires both:
+
+- EP wired: `APP_EP_API_URL` set on the worker (or operator-set
+  `APP_SCRIPT_NODES_ENABLED` on the Deploy env)
+- App gate on: `APP_SCRIPT_NODES_ENABLED=true` on the worker Deploy env
+  **or** on `{ao_name}-admin-settings`
 
 With `script_nodes_enabled=true` (default), earlier playbooks prepare EP:
 
@@ -22,15 +33,17 @@ With `script_nodes_enabled=true` (default), earlier playbooks prepare EP:
 
 This role then:
 
-1. Detects whether the worker already has an EP success signal.
+1. Detects whether EP is already wired and whether the script gate is on.
 2. If a live CR field `spec.executionPlane` exists, sets `enabled: true`
    (forward-compatible; current CRD has no such field).
-3. Else, if Secret `{ao_name}-execution-plane-database` is present with
-   `database` / `username` / `password`, applies `ENABLE_EXECUTION_PLANE=true`
-   on the admin-settings ConfigMap so the operator enables EP.
-4. Waits for the reconciler to set a worker EP signal.
-5. Otherwise **fails** with a clear message. It does **not** patch the
-   worker Deployment (operator SSA would revert that env).
+3. Ensures `{ao_name}-admin-settings` has `ENABLE_EXECUTION_PLANE=true`
+   and `APP_SCRIPT_NODES_ENABLED=true` when Secret
+   `{ao_name}-execution-plane-database` is present with
+   `database` / `username` / `password`.
+4. Restarts backend + worker when the script gate was missing so
+   `envFrom` is loaded.
+5. Waits for the reconciler to set `APP_EP_API_URL` when needed.
+6. Otherwise **fails** with a clear message.
 
 ## Skip
 
@@ -41,7 +54,7 @@ skip creating the EP role and Secret.
 ## Verification
 
 ```bash
-oc get deploy "$ao_name"-worker -n "$app_ns" -o jsonpath='{range .spec.template.spec.containers[*].env[*]}{.name}={.value}{"\n"}{end}' \
-  | grep -E 'APP_SCRIPT_NODES_ENABLED|APP_EP_API_URL'
+oc get cm "$ao_name"-admin-settings -n "$app_ns" -o yaml
+oc exec -n "$app_ns" deploy/"$ao_name"-worker -- printenv APP_SCRIPT_NODES_ENABLED APP_EP_API_URL
 oc get deploy -n "$app_ns" | grep execution-plane
 ```

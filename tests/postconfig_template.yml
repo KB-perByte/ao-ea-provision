@@ -7,8 +7,10 @@
   connection: local
   gather_facts: false
   vars:
+    app_ns: syntarogation-ao
     ao_admin_settings_name: my-orchestrator-admin-settings
     ep_enable_key: ENABLE_EXECUTION_PLANE
+    script_nodes_env_name: APP_SCRIPT_NODES_ENABLED
     admin_settings_data:
       KEEP_ME: preserved
   tasks:
@@ -16,7 +18,7 @@
       ansible.builtin.set_fact:
         admin_cm: "{{ lookup('template', playbook_dir ~ '/../roles/ao_ea_postconfig/templates/admin_settings.yml.j2') | from_yaml }}"
 
-    - name: Require ENABLE_EXECUTION_PLANE merge without dropping keys
+    - name: Require EP + script gate merge without dropping keys
       ansible.builtin.assert:
         that:
           - admin_cm.apiVersion == 'v1'
@@ -24,11 +26,13 @@
           - admin_cm.metadata.name == 'my-orchestrator-admin-settings'
           - admin_cm.metadata.namespace == app_ns
           - admin_cm.data.ENABLE_EXECUTION_PLANE == 'true'
+          - admin_cm.data.APP_SCRIPT_NODES_ENABLED == 'true'
           - admin_cm.data.KEEP_ME == 'preserved'
         fail_msg: >-
-          admin-settings template must set ENABLE_EXECUTION_PLANE=true
-          and preserve existing ConfigMap keys (reconciler-safe EP opt-in).
+          admin-settings template must set ENABLE_EXECUTION_PLANE=true and
+          APP_SCRIPT_NODES_ENABLED=true and preserve existing ConfigMap keys.
         success_msg: >-
           ConfigMap {{ admin_cm.metadata.namespace }}/{{ admin_cm.metadata.name }}
           ENABLE_EXECUTION_PLANE={{ admin_cm.data.ENABLE_EXECUTION_PLANE }}
+          APP_SCRIPT_NODES_ENABLED={{ admin_cm.data.APP_SCRIPT_NODES_ENABLED }}
           KEEP_ME={{ admin_cm.data.KEEP_ME }}.

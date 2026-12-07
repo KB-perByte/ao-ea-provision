@@ -20,6 +20,12 @@
     worker_exists: false
     worker_script_nodes_enabled: false
     worker_script_nodes_value: ""
+    worker_ep_api_url_value: ""
+    worker_ep_ready: false
+    script_nodes_gate_ready: false
+    admin_script_nodes_enabled: false
+    admin_script_nodes_value: ""
+    script_gate_was_missing: false
     ep_enabled: false
     cr_exists: false
     cr_has_ep_field: false

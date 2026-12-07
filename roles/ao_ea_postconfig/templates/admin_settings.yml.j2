@@ -4,6 +4,7 @@ metadata:
   name: {{ ao_admin_settings_name }}
   namespace: {{ app_ns }}
 data:
-{% for key, value in (admin_settings_data | default({}) | combine({ep_enable_key: 'true'})).items() %}
+{% set _gate = {ep_enable_key: 'true', script_nodes_env_name: 'true'} %}
+{% for key, value in (admin_settings_data | default({}) | combine(_gate)).items() %}
   {{ key }}: {{ value | string | to_json }}
 {% endfor %}

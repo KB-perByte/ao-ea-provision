@@ -15,6 +15,10 @@
     worker_exists: true
     worker_script_nodes_enabled: true
     worker_script_nodes_value: "true"
+    script_nodes_gate_ready: true
+    worker_ep_ready: true
+    worker_ep_api_url_value: "https://ep.example:8443"
+    admin_script_nodes_value: ""
     ep_enabled: true
     cr_has_ep_field: false
     ep_db_secret_present: true
@@ -30,15 +34,16 @@
         that:
           - script_nodes_effective is defined
           - script_nodes_effective | bool
-          - worker_script_nodes_enabled | bool
+          - script_nodes_gate_ready | bool
+          - worker_ep_ready | bool
         fail_msg: >-
           Operator-managed APP_SCRIPT_NODES_ENABLED=true must set
-          script_nodes_effective.
+          script_nodes_effective when EP is wired.
         success_msg: >-
           script_nodes_effective={{ script_nodes_effective }}
           on {{ ao_name }}-worker.
 
-- name: Exercise postconfig assert with early-access APP_EP_API_URL signal
+- name: Exercise postconfig assert with admin-settings gate + APP_EP_API_URL
   hosts: localhost
   connection: local
   gather_facts: false
@@ -46,22 +51,68 @@
     worker_exists: true
     worker_script_nodes_enabled: true
     worker_script_nodes_value: ""
+    script_nodes_gate_ready: true
+    worker_ep_ready: true
     worker_ep_api_url_value: "https://my-orchestrator-execution-plane-api.example.svc:8443"
+    admin_script_nodes_value: "true"
+    admin_script_nodes_enabled: true
     ep_enabled: true
     cr_has_ep_field: false
     ep_db_secret_present: true
     ep_db_secret_keys_ok: true
   tasks:
-    - name: Run postconfig script-nodes assert (EP URL only)
+    - name: Run postconfig script-nodes assert (CM gate + EP URL)
       ansible.builtin.include_role:
         name: ao_ea_postconfig
         tasks_from: script_nodes_assert
 
-    - name: Require script_nodes_effective from APP_EP_API_URL
+    - name: Require script_nodes_effective from CM gate + EP URL
       ansible.builtin.assert:
         that:
           - script_nodes_effective | bool
         fail_msg: >-
-          Early-access operator signal APP_EP_API_URL must count as
-          script_nodes_effective even when APP_SCRIPT_NODES_ENABLED is unset.
-        success_msg: APP_EP_API_URL-only path sets script_nodes_effective.
+          admin-settings APP_SCRIPT_NODES_ENABLED plus APP_EP_API_URL must
+          count as script_nodes_effective.
+        success_msg: CM gate + APP_EP_API_URL sets script_nodes_effective.
+
+- name: Reject APP_EP_API_URL alone without the script gate
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  tasks:
+    # set_fact so prior plays in the same ansible-playbook run cannot leak
+    # a true gate into this negative case.
+    - name: Force EP-URL-only facts (gate off)
+      ansible.builtin.set_fact:
+        worker_exists: true
+        worker_script_nodes_enabled: false
+        worker_script_nodes_value: ""
+        script_nodes_gate_ready: false
+        worker_ep_ready: true
+        worker_ep_api_url_value: "https://my-orchestrator-execution-plane-api.example.svc:8443"
+        admin_script_nodes_value: ""
+        admin_script_nodes_enabled: false
+        script_nodes_effective: false
+        ep_enabled: true
+        cr_has_ep_field: false
+        ep_db_secret_present: true
+        ep_db_secret_keys_ok: true
+
+    - name: Expect assert failure without script gate
+      block:
+        - name: Run postconfig script-nodes assert (EP URL only)
+          ansible.builtin.include_role:
+            name: ao_ea_postconfig
+            tasks_from: script_nodes_assert
+
+        - name: Fail if assert unexpectedly passed
+          ansible.builtin.fail:
+            msg: APP_EP_API_URL-only must not set script_nodes_effective
+      rescue:
+        - name: Confirm failure mentioned the script gate
+          ansible.builtin.assert:
+            that:
+              - ansible_failed_result.msg is search('APP_SCRIPT_NODES_ENABLED')
+              - not (script_nodes_effective | default(false) | bool)
+            fail_msg: Expected a clear failure when the script gate is off.
+            success_msg: APP_EP_API_URL-only correctly fails assert.

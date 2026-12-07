@@ -1,8 +1,10 @@
 ---
-# Derive worker_exists / worker_script_nodes_enabled from worker_query
-# (k8s_info Deployment or a local mock).
-# Effective when APP_SCRIPT_NODES_ENABLED=true OR APP_EP_API_URL is set
-# (early-access operator may omit the former while EP is running).
+# Derive worker / admin-settings facts from worker_query and
+# admin_settings_data (k8s_info or local mocks).
+#
+# worker_ep_ready: operator wired EP (APP_EP_API_URL or SCRIPT on Deploy env)
+# script_nodes_gate_ready: app gate on (Deploy env OR admin-settings envFrom)
+# worker_script_nodes_enabled: alias kept for older task refs — means gate ready
 
 - name: Record whether the worker Deployment exists
   ansible.builtin.set_fact:
@@ -18,19 +20,27 @@
     label: "{{ item.name | default('container') }}"
   when: worker_containers | length > 0
 
-- name: Record APP_SCRIPT_NODES_ENABLED from worker env
+- name: Record APP_SCRIPT_NODES_ENABLED from worker Deployment env
   ansible.builtin.set_fact:
     worker_script_nodes_value: "{{ (worker_env | selectattr('name', 'defined') | selectattr('name', 'equalto', script_nodes_env_name) | map(attribute='value', default='') | list | first | default('')) | string }}"
 
-- name: Record APP_EP_API_URL from worker env
+- name: Record APP_EP_API_URL from worker Deployment env
   ansible.builtin.set_fact:
     worker_ep_api_url_value: "{{ (worker_env | selectattr('name', 'defined') | selectattr('name', 'equalto', ep_api_url_env_name) | map(attribute='value', default='') | list | first | default('')) | string }}"
 
-- name: Record whether the operator enabled script nodes / EP on the worker
+- name: Record APP_SCRIPT_NODES_ENABLED from admin-settings ConfigMap
+  ansible.builtin.set_fact:
+    admin_script_nodes_value: "{{ (admin_settings_data | default({})).get(script_nodes_env_name, '') | string }}"
+
+- name: Record EP / script-gate readiness
   ansible.builtin.set_fact:
     worker_script_nodes_flag: "{{ (worker_script_nodes_value | trim | lower) in ['true', '1', 'yes'] }}"
     worker_ep_api_url_present: "{{ (worker_ep_api_url_value | default('') | trim | length) > 0 }}"
+    admin_script_nodes_enabled: "{{ (admin_script_nodes_value | default('') | trim | lower) in ['true', '1', 'yes'] }}"
 
-- name: Combine worker EP effectiveness signals
+- name: Combine EP and script-gate signals
   ansible.builtin.set_fact:
-    worker_script_nodes_enabled: "{{ (worker_script_nodes_flag | bool) or (worker_ep_api_url_present | bool) }}"
+    worker_ep_ready: "{{ (worker_ep_api_url_present | bool) or (worker_script_nodes_flag | bool) }}"
+    script_nodes_gate_ready: "{{ (worker_script_nodes_flag | bool) or (admin_script_nodes_enabled | bool) }}"
+    # Historical name: now means the *app gate* is ready, not EP-URL-only.
+    worker_script_nodes_enabled: "{{ (worker_script_nodes_flag | bool) or (admin_script_nodes_enabled | bool) }}"

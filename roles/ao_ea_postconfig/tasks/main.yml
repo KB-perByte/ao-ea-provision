@@ -1,6 +1,6 @@
 ---
-# Detect or enable script nodes via Execution Plane. Do not patch the
-# worker Deployment env (operator SSA overwrites it).
+# Detect or enable script nodes via Execution Plane + admin-settings gate.
+# Do not patch the worker Deployment env (operator SSA overwrites it).
 
 - name: Run postconfig guards
   ansible.builtin.include_tasks: guards.yml
@@ -104,21 +104,22 @@
           This playbook will not patch the worker Deployment (operator SSA
           would overwrite APP_SCRIPT_NODES_ENABLED).
       when:
-        - not (worker_script_nodes_enabled | bool)
+        - not (script_nodes_gate_ready | bool)
+        - not (worker_ep_ready | bool)
         - not (ep_db_secret_present | bool) or not (ep_db_secret_keys_ok | bool)
 
-    - name: Enable Execution Plane when a reconciler-safe path exists
+    - name: Enable Execution Plane and script-nodes gate when needed
       ansible.builtin.include_tasks: enable_ep.yml
-      when: not (worker_script_nodes_enabled | bool)
+      when: not (script_nodes_gate_ready | bool) or not (ep_enabled | bool) or not (worker_ep_ready | bool)
 
-    - name: Wait for the operator to set APP_SCRIPT_NODES_ENABLED
+    - name: Wait for the operator to wire APP_EP_API_URL
       ansible.builtin.include_tasks: poll_worker_env.yml
       loop: "{{ range(script_nodes_wait_retries | int) | list }}"
       loop_control:
         loop_var: _poll_i
       when:
-        - should_wait_for_script_nodes | bool
-        - not (worker_script_nodes_enabled | bool)
+        - should_wait_for_script_nodes | default(false) | bool
+        - not (worker_ep_ready | bool)
 
 - name: Assert script nodes are effective
   ansible.builtin.include_tasks: script_nodes_assert.yml

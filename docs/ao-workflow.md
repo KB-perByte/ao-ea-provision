@@ -106,8 +106,9 @@ With `script_nodes_enabled: true` (default):
 
 - `ea-ensure-db` creates PG role/database `execution_plane`
 - `ea-ensure-secrets` applies Secret `{ao_name}-execution-plane-database`
-- `ea-postconfig` sets `ENABLE_EXECUTION_PLANE` and waits for
-  `APP_SCRIPT_NODES_ENABLED=true` on the worker
+- `ea-postconfig` sets `ENABLE_EXECUTION_PLANE` and
+  `APP_SCRIPT_NODES_ENABLED` on admin-settings (envFrom), restarts
+  backend/worker, and waits for `APP_EP_API_URL` on the worker
 
 Pass `pg_execution_plane_password` (or `vault_pg_execution_plane_password`)
 via AAP credentials alongside the other PG passwords. Set

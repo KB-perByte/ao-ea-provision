@@ -1,18 +1,21 @@
 ---
-# Assert script nodes are effective on the worker — or fail with a short,
-# actionable message. Never patches the worker Deployment (operator SSA).
+# Assert script nodes are effective — EP wired AND app gate on.
+# Never patches the worker Deployment (operator SSA).
 
-- name: Mark script nodes effective when the worker already has them
+- name: Mark script nodes effective when EP is wired and the gate is on
   ansible.builtin.set_fact:
     script_nodes_effective: true
-  when: worker_script_nodes_enabled | bool
+  when:
+    - script_nodes_gate_ready | default(false) | bool
+    - worker_ep_ready | default(false) | bool
 
 - name: Explain success
   ansible.builtin.debug:
     msg: >-
       Script nodes / Execution Plane OK on {{ ao_worker_deploy_name }}
       in {{ app_ns }}:
-      {{ script_nodes_env_name }}={{ worker_script_nodes_value | default('(unset)') }},
+      {{ script_nodes_env_name }} (deploy)={{ worker_script_nodes_value | default('(unset)') }},
+      {{ script_nodes_env_name }} (admin-settings)={{ admin_script_nodes_value | default('(unset)') }},
       {{ ep_api_url_env_name }}={{ worker_ep_api_url_value | default('(unset)') }}.
   when: script_nodes_effective | default(false) | bool
 
@@ -21,12 +24,13 @@
     msg: |
       Script nodes cannot be enabled on {{ app_ns }}/{{ ao_name }}.
 
-      Why: the operator only sets {{ script_nodes_env_name }}=true when
-      Execution Plane is enabled. Prerequisites are missing:
+      Why: Execution Plane prerequisites are missing:
         - EP database Secret {{ ao_ep_db_secret_name }}: {{ 'present' if (ep_db_secret_present | bool) else 'MISSING' }}
         - Secret keys database/username/password: {{ 'ok' if (ep_db_secret_keys_ok | bool) else 'incomplete/missing' }}
         - ENABLE_EXECUTION_PLANE on {{ ao_admin_settings_name }}: {{ 'true' if (ep_enabled | bool) else 'false' }}
-        - Worker {{ ao_worker_deploy_name }} env: {{ worker_script_nodes_value | default('(unset)') }}
+        - {{ script_nodes_env_name }} on {{ ao_admin_settings_name }}: {{ admin_script_nodes_value | default('(unset)') }}
+        - Worker deploy {{ script_nodes_env_name }}: {{ worker_script_nodes_value | default('(unset)') }}
+        - Worker {{ ep_api_url_env_name }}: {{ worker_ep_api_url_value | default('(unset)') }}
 
       What to do:
         1) Stock weekly / no EP yet — skip this step:
@@ -39,25 +43,31 @@
            re-run ea-postconfig.
 
       Note: this playbook will not patch the worker Deployment; the
-      operator would overwrite it via Server-Side Apply.
+      operator would overwrite it via Server-Side Apply. The script gate
+      is set on {{ ao_admin_settings_name }} (envFrom) instead.
   when:
     - not (script_nodes_effective | default(false) | bool)
     - not (ep_db_secret_present | bool) or not (ep_db_secret_keys_ok | bool)
 
-- name: Fail gracefully when EP was requested but worker env never flipped
+- name: Fail gracefully when EP/gate still incomplete after wait
   ansible.builtin.fail:
     msg: |
       Script nodes / Execution Plane still not effective on
       {{ app_ns }}/{{ ao_worker_deploy_name }}.
 
-      Prerequisites looked OK, but after waiting for the operator neither
-      signal was present:
-        - {{ script_nodes_env_name }}={{ worker_script_nodes_value | default('(unset)') }}
-        - {{ ep_api_url_env_name }}={{ worker_ep_api_url_value | default('(unset)') }}
+      Need both:
+        1) EP wired on the worker ({{ ep_api_url_env_name }} or operator-set
+           {{ script_nodes_env_name }})
+        2) App gate on ({{ script_nodes_env_name }}=true on the worker
+           Deploy env or on ConfigMap {{ ao_admin_settings_name }})
 
-      Newer operators set {{ script_nodes_env_name }}=true; some early-access
-      builds only set {{ ep_api_url_env_name }} when EP is enabled — either
-      counts. Check operator logs, ConfigMap {{ ao_admin_settings_name }},
+      Current:
+        - {{ script_nodes_env_name }} (deploy)={{ worker_script_nodes_value | default('(unset)') }}
+        - {{ script_nodes_env_name }} (admin-settings)={{ admin_script_nodes_value | default('(unset)') }}
+        - {{ ep_api_url_env_name }}={{ worker_ep_api_url_value | default('(unset)') }}
+        - ENABLE_EXECUTION_PLANE={{ 'true' if (ep_enabled | bool) else 'false' }}
+
+      Check operator logs, ConfigMap {{ ao_admin_settings_name }},
       Deployments {{ ao_name }}-execution-plane-*, and Secret
       {{ ao_ep_db_secret_name }}. Or skip with -e script_nodes_enabled=false.
   when:
@@ -70,7 +80,8 @@
     msg:
       script_nodes_effective: "{{ script_nodes_effective }}"
       script_nodes_enabled: "{{ script_nodes_enabled }}"
-      worker_script_nodes_enabled: "{{ worker_script_nodes_enabled }}"
+      script_nodes_gate_ready: "{{ script_nodes_gate_ready | default(false) }}"
+      worker_ep_ready: "{{ worker_ep_ready | default(false) }}"
       ep_enabled: "{{ ep_enabled }}"
       ao_name: "{{ ao_name }}"
       app_ns: "{{ app_ns }}"

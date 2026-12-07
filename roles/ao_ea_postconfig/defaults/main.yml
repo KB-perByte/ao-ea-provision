@@ -1,17 +1,22 @@
 ---
-# When Execution Plane is enabled the operator injects worker signals.
-# Newer builds set APP_SCRIPT_NODES_ENABLED=true; early-access CSVs may
-# only set APP_EP_API_URL (plus ENABLE_EXECUTION_PLANE via admin-settings
-# envFrom). Either is enough for script_nodes_effective. EP is not a
-# public CR field; opt-in is ConfigMap {{ ao_name }}-admin-settings.
+# Execution Plane opt-in is ConfigMap {{ ao_name }}-admin-settings
+# (ENABLE_EXECUTION_PLANE). The AO app gate for Script nodes is
+# APP_SCRIPT_NODES_ENABLED (defaults false in Syntara). Early-access
+# operator CSVs often set APP_EP_API_URL when EP is on but do not set
+# APP_SCRIPT_NODES_ENABLED — so postconfig writes that key into the same
+# admin-settings ConfigMap (envFrom into backend/worker) and restarts
+# those Deployments so pods pick it up. Never patch worker container env
+# directly (operator SSA overwrites it).
 
 k8s_validate_certs: true
 
 ao_worker_deploy_suffix: worker
+ao_backend_deploy_suffix: backend
 ao_admin_settings_suffix: admin-settings
 ao_ep_db_secret_suffix: execution-plane-database
 
 ao_worker_deploy_name: "{{ ao_name }}-{{ ao_worker_deploy_suffix }}"
+ao_backend_deploy_name: "{{ ao_name }}-{{ ao_backend_deploy_suffix }}"
 ao_admin_settings_name: "{{ ao_name }}-{{ ao_admin_settings_suffix }}"
 ao_ep_db_secret_name: "{{ ao_name }}-{{ ao_ep_db_secret_suffix }}"
 
@@ -24,7 +29,10 @@ ep_db_required_keys:
   - username
   - password
 
-# Brief wait for the reconciler to set the worker env after EP opt-in.
+# Annotation used to bounce Deployments after admin-settings envFrom changes.
+ao_restart_annotation: ao-ea-provision/restartedAt
+
+# Brief wait for the reconciler to set APP_EP_API_URL after EP opt-in.
 # Full Ready wait belongs to ea-health-check.
 script_nodes_wait_retries: 36
 script_nodes_wait_delay: 5

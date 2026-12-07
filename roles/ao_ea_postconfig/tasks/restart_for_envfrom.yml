@@ -1,0 +1,34 @@
+---
+# Bounce backend + worker so optional admin-settings envFrom is loaded.
+# Does not set container env (operator SSA owns that). Uses a timestamp
+# annotation on the pod template, same idea as `oc rollout restart`.
+
+- name: Restart AO worker for admin-settings envFrom
+  kubernetes.core.k8s:
+    state: present
+    definition:
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: "{{ ao_worker_deploy_name }}"
+        namespace: "{{ app_ns }}"
+      spec:
+        template:
+          metadata:
+            annotations:
+              ao-ea-provision/restartedAt: "{{ now(utc=true).strftime('%Y-%m-%dT%H:%M:%SZ') }}"
+
+- name: Restart AO backend for admin-settings envFrom
+  kubernetes.core.k8s:
+    state: present
+    definition:
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: "{{ ao_backend_deploy_name }}"
+        namespace: "{{ app_ns }}"
+      spec:
+        template:
+          metadata:
+            annotations:
+              ao-ea-provision/restartedAt: "{{ now(utc=true).strftime('%Y-%m-%dT%H:%M:%SZ') }}"

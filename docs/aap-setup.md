@@ -133,7 +133,8 @@ unavailable; live OpenShift mutations expect both.
 ## Postconfig / script nodes
 
 `ea-postconfig` makes script nodes effective on the EA worker. The
-operator sets `APP_SCRIPT_NODES_ENABLED=true` on `{ao_name}-worker`
+operator wires EP (`APP_EP_API_URL`); postconfig also sets
+`APP_SCRIPT_NODES_ENABLED=true` on `{ao_name}-admin-settings` (envFrom)
 **only when Execution Plane is enabled**.
 
 With `script_nodes_enabled=true` (default):
@@ -141,8 +142,9 @@ With `script_nodes_enabled=true` (default):
 - `ea-ensure-db` creates PG role/database `execution_plane`
 - `ea-ensure-secrets` applies Secret `{ao_name}-execution-plane-database`
   (keys `database`, `username`, `password`)
-- `ea-postconfig` sets `ENABLE_EXECUTION_PLANE=true` and waits for
-  `APP_SCRIPT_NODES_ENABLED=true` on the worker
+- `ea-postconfig` sets `ENABLE_EXECUTION_PLANE=true` and
+  `APP_SCRIPT_NODES_ENABLED=true` on admin-settings, restarts
+  backend/worker for envFrom, and waits for `APP_EP_API_URL`
 
 Pass `pg_execution_plane_password` with the other PG credentials.
 Do not work around failures with a worker Deployment env patch
@@ -393,9 +395,9 @@ oc get automationorchestrator my-orchestrator -n syntarogation-ao \
 Playbook: `playbooks/postconfig.yml`.
 
 Makes script nodes effective on the EA worker. The operator sets
-`APP_SCRIPT_NODES_ENABLED=true` on `{ao_name}-worker` **only when
-Execution Plane is enabled**. That is not a public CR field. The
-reconciler-safe opt-in is ConfigMap `{ao_name}-admin-settings` with
+`APP_SCRIPT_NODES_ENABLED=true` on `{ao_name}-admin-settings` (envFrom)
+when enabling Execution Plane. That is not a public CR field. The
+reconciler-safe EP opt-in is the same ConfigMap with
 `ENABLE_EXECUTION_PLANE=true`, which also requires Secret
 `{ao_name}-execution-plane-database` (keys `database`, `username`,
 `password`) and an Execution Plane database on the BYO PostgreSQL.
@@ -424,11 +426,13 @@ Cluster verification (human, OpenShift instance):
 
 ```bash
 # After JT ea-postconfig (success)
-oc get deploy -n syntarogation-ao -o jsonpath='{range .items[*]}{.metadata.name}{"\n"}{range .spec.template.spec.containers[*]}{.env[*].name}{"="}{.env[*].value}{"\n"}{end}{end}' | grep APP_SCRIPT_NODES_ENABLED
-# expected: APP_SCRIPT_NODES_ENABLED=true on my-orchestrator-worker
-
 oc get configmap my-orchestrator-admin-settings -n syntarogation-ao \
-  -o jsonpath='{.data.ENABLE_EXECUTION_PLANE}{"\n"}'
+  -o jsonpath='{.data.ENABLE_EXECUTION_PLANE}{" "}{.data.APP_SCRIPT_NODES_ENABLED}{"\n"}'
+# expected: true true
+
+oc exec -n syntarogation-ao deploy/my-orchestrator-worker -- \
+  printenv APP_SCRIPT_NODES_ENABLED APP_EP_API_URL
+# expected: true + EP API URL
 # expected: true when this JT enabled EP
 
 # Re-run JT: success / no-op when the worker env is already true

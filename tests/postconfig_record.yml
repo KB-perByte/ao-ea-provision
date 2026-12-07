@@ -7,6 +7,7 @@
   connection: local
   gather_facts: false
   vars:
+    admin_settings_data: {}
     worker_query:
       resources:
         - spec:
@@ -29,6 +30,9 @@
       ansible.builtin.assert:
         that:
           - worker_exists | bool
+          - worker_script_nodes_flag | bool
+          - script_nodes_gate_ready | bool
+          - worker_ep_ready | bool
           - worker_script_nodes_enabled | bool
           - worker_script_nodes_value | trim | lower == 'true'
         fail_msg: >-
@@ -38,11 +42,12 @@
           Detected APP_SCRIPT_NODES_ENABLED={{ worker_script_nodes_value }}
           on {{ ao_name }}-worker.
 
-- name: Do not treat a worker without the env as enabled
+- name: Do not treat a worker without the env as gated
   hosts: localhost
   connection: local
   gather_facts: false
   vars:
+    admin_settings_data: {}
     worker_query:
       resources:
         - spec:
@@ -59,24 +64,26 @@
         name: ao_ea_postconfig
         tasks_from: record_worker_env
 
-    - name: Require worker_script_nodes_enabled false
+    - name: Require gate and EP false
       ansible.builtin.assert:
         that:
           - worker_exists | bool
+          - not (script_nodes_gate_ready | bool)
+          - not (worker_ep_ready | bool)
           - not (worker_script_nodes_enabled | bool)
           - worker_script_nodes_value | length == 0
         fail_msg: >-
-          Missing APP_SCRIPT_NODES_ENABLED must leave
-          worker_script_nodes_enabled false (EP not enabling the env).
+          Missing APP_SCRIPT_NODES_ENABLED and APP_EP_API_URL must leave
+          gate and EP readiness false.
         success_msg: >-
-          worker_script_nodes_enabled=false when the operator has not
-          set the env.
+          gate/EP false when neither signal is present.
 
-- name: Treat APP_EP_API_URL as early-access EP success signal
+- name: Treat APP_EP_API_URL as EP-ready but not as the script gate
   hosts: localhost
   connection: local
   gather_facts: false
   vars:
+    admin_settings_data: {}
     worker_query:
       resources:
         - spec:
@@ -93,16 +100,54 @@
         name: ao_ea_postconfig
         tasks_from: record_worker_env
 
-    - name: Require detection via APP_EP_API_URL
+    - name: Require EP ready without script gate
       ansible.builtin.assert:
         that:
           - worker_exists | bool
-          - worker_script_nodes_enabled | bool
+          - worker_ep_ready | bool
           - worker_ep_api_url_present | bool
+          - not (script_nodes_gate_ready | bool)
+          - not (worker_script_nodes_enabled | bool)
           - worker_script_nodes_value | length == 0
         fail_msg: >-
-          Early-access operators that set APP_EP_API_URL without
-          APP_SCRIPT_NODES_ENABLED must still count as enabled.
+          APP_EP_API_URL alone must mean EP is wired, not that the script
+          gate is on (Syntara still needs APP_SCRIPT_NODES_ENABLED).
         success_msg: >-
-          Detected APP_EP_API_URL={{ worker_ep_api_url_value }} as EP
-          effective (APP_SCRIPT_NODES_ENABLED unset).
+          APP_EP_API_URL={{ worker_ep_api_url_value }} → EP ready, gate off.
+
+- name: Treat admin-settings APP_SCRIPT_NODES_ENABLED as the script gate
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    admin_settings_data:
+      ENABLE_EXECUTION_PLANE: "true"
+      APP_SCRIPT_NODES_ENABLED: "true"
+    worker_query:
+      resources:
+        - spec:
+            template:
+              spec:
+                containers:
+                  - name: worker
+                    env:
+                      - name: APP_EP_API_URL
+                        value: "https://my-orchestrator-execution-plane-api.example.svc:8443"
+  tasks:
+    - name: Record worker env with gate on ConfigMap
+      ansible.builtin.include_role:
+        name: ao_ea_postconfig
+        tasks_from: record_worker_env
+
+    - name: Require gate from admin-settings plus EP URL
+      ansible.builtin.assert:
+        that:
+          - admin_script_nodes_enabled | bool
+          - script_nodes_gate_ready | bool
+          - worker_ep_ready | bool
+          - worker_script_nodes_enabled | bool
+        fail_msg: >-
+          admin-settings APP_SCRIPT_NODES_ENABLED=true must set the script
+          gate when the worker Deploy env omits it.
+        success_msg: >-
+          Gate from admin-settings + APP_EP_API_URL → both ready.
