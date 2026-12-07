@@ -96,6 +96,7 @@ image cannot locate a prior alembic revision (e.g. `n0k1l2m3n4o5`).
 
 Both `clean_install.yml` and `update_release.yml` finish with
 `sync_admin_password` (`admin_password_sync=true`) so the UI login matches
+`ao_admin_password` (fixed, from `inventory/group_vars/all.yml`) or
 `{ao}-initial-admin-password` after a true fresh install **and** after
 teardown+recreate on a persistent `orchestrator` DB (seed only sets the
 password on first admin create).

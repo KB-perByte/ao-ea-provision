@@ -18,7 +18,15 @@ ao_key_deploy_suffixes:
   - redis
   - temporal
 
-ao_admin_password_secret_suffix: initial-admin-password
+# Matches ao_ea_admin / ao_ea_secrets: fixed password uses {ao}-admin-password;
+# otherwise the operator-generated {ao}-initial-admin-password.
+ao_admin_password: ""
+ao_fixed_admin_password_secret_suffix: admin-password
+ao_operator_admin_password_secret_suffix: initial-admin-password
+ao_admin_password_secret_suffix: >-
+  {{ ao_fixed_admin_password_secret_suffix
+     if (ao_admin_password | default('') | length) > 0
+     else ao_operator_admin_password_secret_suffix }}
 ao_admin_password_secret_name: "{{ ao_name }}-{{ ao_admin_password_secret_suffix }}"
 ao_admin_password_secret_key: password
 

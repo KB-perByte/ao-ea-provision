@@ -28,3 +28,15 @@ pg_wait_delay: 5
 # Passwords are NOT defaulted here. Pass via -e @secrets/local.extra_vars.yml
 # or AAP credentials (pg_* or vault_pg_*). Same values as ea-ensure-db.
 # EP also needs pg_execution_plane_password when script_nodes_enabled=true.
+
+# Fixed AO UI admin password (optional). When set, apply Secret
+# {{ ao_name }}-admin-password for CR spec.secrets.initialAdminPasswordSecretRef.
+ao_admin_password: ""
+ao_fixed_admin_password_secret_suffix: admin-password
+ao_operator_admin_password_secret_suffix: initial-admin-password
+ao_admin_password_secret_suffix: >-
+  {{ ao_fixed_admin_password_secret_suffix
+     if (ao_admin_password | default('') | length) > 0
+     else ao_operator_admin_password_secret_suffix }}
+ao_admin_password_secret_name: "{{ ao_name }}-{{ ao_admin_password_secret_suffix }}"
+ao_admin_password_secret_key: password

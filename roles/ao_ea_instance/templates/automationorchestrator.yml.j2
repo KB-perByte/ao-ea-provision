@@ -4,6 +4,11 @@ metadata:
   name: {{ ao_name }}
   namespace: {{ app_ns }}
 spec:
+{% if (ao_admin_password | default('') | length) > 0 %}
+  secrets:
+    initialAdminPasswordSecretRef:
+      name: {{ ao_admin_password_secret_name }}
+{% endif %}
   postgres:
     host: {{ pg_service_host }}
     port: {{ pg_port | int }}

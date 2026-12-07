@@ -1,5 +1,8 @@
 ---
-# After Ready: set local admin password from the operator-managed Secret.
+# After Ready: set local admin password in the application DB.
+# Source of truth:
+#   - ao_admin_password set → write/update BYO Secret + reset DB to that value
+#   - else → decode operator Secret {ao}-initial-admin-password and reset DB
 # Covers clean_install and update_release (including teardown_app + recreate
 # against a persistent orchestrator DB). Never prints the password.
 
@@ -13,7 +16,7 @@
       No cluster mutation.
   when: admin_sync_skipped | bool
 
-- name: Sync admin password from Secret into the application DB
+- name: Sync admin password into the application DB
   when: not (admin_sync_skipped | bool)
   module_defaults:
     group/kubernetes.core.k8s:
@@ -22,7 +25,22 @@
       kubeconfig: "{{ k8s_kubeconfig | default(omit) }}"
       validate_certs: "{{ k8s_validate_certs }}"
   block:
-    - name: Confirm initial-admin-password Secret exists
+    - name: Apply fixed admin password Secret when configured
+      kubernetes.core.k8s:
+        state: present
+        definition:
+          apiVersion: v1
+          kind: Secret
+          metadata:
+            name: "{{ ao_admin_password_secret_name }}"
+            namespace: "{{ app_ns }}"
+          type: Opaque
+          stringData:
+            "{{ ao_admin_password_secret_key }}": "{{ ao_admin_password }}"
+      no_log: true
+      when: (ao_admin_password | default('') | length) > 0
+
+    - name: Confirm admin password Secret exists
       kubernetes.core.k8s_info:
         api_version: v1
         kind: Secret
@@ -39,8 +57,14 @@
         fail_msg: >-
           Secret {{ ao_admin_password_secret_name }} missing in {{ app_ns }}
           (or key {{ ao_admin_password_secret_key }} absent). Run health_check
-          / apply_ao_cr first.
+          / apply_ao_cr first, or set ao_admin_password and re-run ensure_secrets.
       no_log: true
+
+    - name: Use configured fixed admin password
+      ansible.builtin.set_fact:
+        admin_password_plain: "{{ ao_admin_password }}"
+      no_log: true
+      when: (ao_admin_password | default('') | length) > 0
 
     - name: Decode admin password from Secret
       ansible.builtin.set_fact:
@@ -48,15 +72,16 @@
           {{ admin_password_secret_query.resources[0].data[ao_admin_password_secret_key]
              | b64decode }}
       no_log: true
+      when: (ao_admin_password | default('') | length) == 0
 
-    - name: Require non-empty decoded admin password
+    - name: Require non-empty admin password
       ansible.builtin.assert:
         that:
           - admin_password_plain is defined
           - (admin_password_plain | length) > 0
         fail_msg: >-
-          Decoded {{ ao_admin_password_secret_name }}/{{ ao_admin_password_secret_key }}
-          is empty; cannot sync.
+          Admin password for {{ ao_admin_password_secret_name }}/{{ ao_admin_password_secret_key }}
+          is empty; cannot sync. Set ao_admin_password or wait for the operator Secret.
       no_log: true
 
     - name: Find a Running backend pod
@@ -109,7 +134,7 @@
           printed. Confirm the backend can reach the orchestrator DB and
           user '{{ admin_username }}' exists.
         success_msg: >-
-          Admin password synced from Secret {{ ao_admin_password_secret_name }}
+          Admin password synced from {{ 'ao_admin_password' if (ao_admin_password | default('') | length) > 0 else ('Secret ' ~ ao_admin_password_secret_name) }}
           for user '{{ admin_username }}' (value not printed).
 
     - name: Record admin password sync

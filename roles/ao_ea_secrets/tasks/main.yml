@@ -40,6 +40,35 @@
       no_log: true
       when: script_nodes_enabled | default(true) | bool
 
+    - name: Apply fixed AO admin password Secret
+      kubernetes.core.k8s:
+        state: present
+        definition: "{{ lookup('template', 'admin_password.yml.j2') }}"
+      no_log: true
+      when: (ao_admin_password | default('') | length) > 0
+
+    - name: Confirm fixed AO admin password Secret exists
+      kubernetes.core.k8s_info:
+        api_version: v1
+        kind: Secret
+        name: "{{ ao_admin_password_secret_name }}"
+        namespace: "{{ app_ns }}"
+      register: ao_admin_password_secret
+      no_log: true
+      when: (ao_admin_password | default('') | length) > 0
+
+    - name: Require fixed AO admin password Secret
+      ansible.builtin.assert:
+        that:
+          - (ao_admin_password_secret.resources | default([])) | length > 0
+        fail_msg: >-
+          Secret {{ ao_admin_password_secret_name }} must exist in {{ app_ns }}
+          when ao_admin_password is set (CR initialAdminPasswordSecretRef).
+        success_msg: >-
+          Secret {{ ao_admin_password_secret_name }} is present in {{ app_ns }}
+          (value not printed).
+      when: (ao_admin_password | default('') | length) > 0
+
     - name: Confirm app-ns PG secrets exist
       kubernetes.core.k8s_info:
         api_version: v1

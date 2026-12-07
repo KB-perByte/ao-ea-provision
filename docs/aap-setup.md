@@ -77,7 +77,8 @@ Override per launch only when needed.
 | `ao_channel` | `early-access` | Target OLM channel (`early-access` or `stable`); ensure_operator reconciles the Subscription |
 | `ep_reset_on_update` | `true` | On `update_release` (`provision_mode=update`), recreate only the `execution_plane` DB before CR reconcile |
 | `ep_force_reset` | `false` | Force that EP DB recreate from any playbook (`ensure_db.yml -e ep_force_reset=true`) |
-| `admin_password_sync` | `true` | After Ready, sync `{ao}-initial-admin-password` into the DB (clean install + update/recreate). Skip with `false` |
+| `admin_password_sync` | `true` | After Ready, sync admin password into the DB (clean install + update/recreate). Skip with `false` |
+| `ao_admin_password` | `""` | Fixed UI login for user `admin`. Non-empty → Secret `{ao}-admin-password` + CR `initialAdminPasswordSecretRef` + DB sync. Empty → operator `{ao}-initial-admin-password` |
 | `catalog_source` | `redhat-operators` | Marketplace catalog |
 | `catalog_ns` | `openshift-marketplace` | CatalogSource namespace |
 | `operator_ns` | `automation-orchestrator-operator-system` | Existing operator install |
@@ -487,8 +488,15 @@ oc get secret my-orchestrator-initial-admin-password \
 
 Playbook: `playbooks/sync_admin_password.yml`.
 
-After Ready, runs `ao-admin reset-password` in a backend pod using the
-operator Secret `{ao_name}-initial-admin-password` (key `password`).
+After Ready, runs `ao-admin reset-password` in a backend pod.
+
+- Set `ao_admin_password` in `inventory/group_vars/all.yml` (or extra-vars)
+  for a fixed UI login: ensure_secrets writes Secret `{ao}-admin-password`,
+  the CR references it via `spec.secrets.initialAdminPasswordSecretRef`,
+  and sync resets DB user `admin` to that value.
+- Leave it empty to use the operator-generated Secret
+  `{ao_name}-initial-admin-password` (key `password`).
+
 Needed when `app_ns`/CR is recreated against a persistent `orchestrator`
 DB (seed only sets the password on first admin create). Also safe on a
 true fresh install — keeps Secret and UI login aligned. Default on in

@@ -32,6 +32,12 @@ pg_execution_plane_password: "REPLACE_WITH_EXECUTION_PLANE_PASSWORD"
 # vault_pg_temporal_password: "…"
 # vault_pg_execution_plane_password: "…"
 
+# --- AO UI admin login (optional fixed password) ---
+# Prefer inventory/group_vars/all.yml ao_admin_password for dogfood, or set
+# here so the value stays out of git. When set: Secret {ao}-admin-password
+# + CR initialAdminPasswordSecretRef + DB sync after Ready.
+# ao_admin_password: "REPLACE_WITH_FIXED_ADMIN_PASSWORD"
+
 # --- Common local overrides ---
 # script_nodes_enabled defaults to true. ensure_db + ensure_secrets create
 # the EP role/DB + Secret; postconfig enables Execution Plane / script nodes.

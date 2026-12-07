@@ -1,15 +1,25 @@
 ---
-# Sync {ao}-initial-admin-password into the application DB after Ready.
+# Sync admin password into the application DB after Ready.
 # Needed when app_ns/CR is recreated against a persistent orchestrator DB
 # (seed only sets the password on first admin create). Safe on a true
 # fresh install: reset is idempotent and keeps Secret and DB aligned.
+#
+# When ao_admin_password is set (inventory / extra-vars), that value is
+# the source of truth: Secret {{ ao_name }}-admin-password + DB reset.
+# When empty, decode operator-generated {{ ao_name }}-initial-admin-password.
 
 k8s_validate_certs: true
 
 admin_password_sync: true
 admin_username: admin
+ao_admin_password: ""
 
-ao_admin_password_secret_suffix: initial-admin-password
+ao_fixed_admin_password_secret_suffix: admin-password
+ao_operator_admin_password_secret_suffix: initial-admin-password
+ao_admin_password_secret_suffix: >-
+  {{ ao_fixed_admin_password_secret_suffix
+     if (ao_admin_password | default('') | length) > 0
+     else ao_operator_admin_password_secret_suffix }}
 ao_admin_password_secret_name: "{{ ao_name }}-{{ ao_admin_password_secret_suffix }}"
 ao_admin_password_secret_key: password
 

@@ -1,7 +1,9 @@
 ---
 # OpenShift instance defaults for weekly early-access AO provision.
 # Keep cluster/namespace values here so they can be parameterized later.
-# Never store secrets (OCP tokens, PG passwords, admin passwords) in this repo.
+# Never store OCP tokens or PostgreSQL passwords in this repo (use
+# secrets/local.extra_vars.yml or AAP credentials). AO UI admin password
+# is the intentional dogfood exception below.
 
 cluster_api: ""
 # App project (weekly teardown/recreate of the AO CR). DB project stays separate.
@@ -24,6 +26,13 @@ operator_subscription_name: automation-orchestrator-operator
 # (clean cluster). Never create a second Subscription; never patch channel.
 operator_install_plan_approval: Automatic
 script_nodes_enabled: true
+# Fixed AO UI login password (user "admin"). When non-empty:
+# - ensure_secrets creates Secret {{ ao_name }}-admin-password
+# - CR sets spec.secrets.initialAdminPasswordSecretRef to that Secret
+# - sync_admin_password resets the DB to match
+# Empty = operator-generated {{ ao_name }}-initial-admin-password.
+# Override via -e / local.extra_vars if you prefer not to commit the value.
+ao_admin_password: ""
 pg_pvc_name: data-ao-postgres-0
 pg_image: quay.io/sclorg/postgresql-15-c9s:latest
 pg_pvc_size: 20Gi

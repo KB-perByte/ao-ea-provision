@@ -8,6 +8,11 @@ temporal_pg_secret_name: temporal-pg-credentials
 pg_port: 5432
 k8s_validate_certs: true
 
+# When ao_admin_password is set, CR references {{ ao_name }}-admin-password.
+ao_admin_password: ""
+ao_fixed_admin_password_secret_suffix: admin-password
+ao_admin_password_secret_name: "{{ ao_name }}-{{ ao_fixed_admin_password_secret_suffix }}"
+
 # Brief only. health_check waits 15–20m for Ready.
 ao_cr_wait_timeout: 90
 ao_cr_wait_delay: 5
