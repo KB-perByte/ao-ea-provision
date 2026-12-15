@@ -1,0 +1,35 @@
+---
+# Cluster-free identifier checks.
+
+- name: Require version-check identifiers
+  ansible.builtin.assert:
+    that:
+      - cluster_api is defined and (cluster_api | length) > 0
+      - ao_channel is defined and (ao_channel | length) > 0
+      - catalog_source is defined and (catalog_source | length) > 0
+      - catalog_ns is defined and (catalog_ns | length) > 0
+      - operator_ns is defined and (operator_ns | length) > 0
+      - operator_subscription_name is defined and (operator_subscription_name | length) > 0
+      - ao_operator_package is defined and (ao_operator_package | length) > 0
+    fail_msg: >-
+      check_version requires cluster_api, ao_channel, catalog_source,
+      catalog_ns, operator_ns, operator_subscription_name, and
+      ao_operator_package.
+
+- name: Initialize version-check facts fail-closed
+  ansible.builtin.set_fact:
+    version_check_ok: false
+    catalog_channel_csv: ""
+    catalog_channel_version: ""
+    installed_csv: ""
+    installed_version: ""
+    ao_cr_current_version: ""
+    update_available: false
+    subscription_exists: false
+    packagemanifest_found: false
+    cluster_version: ""
+    cluster_version_channel: ""
+    cluster_version_desired_image: ""
+    cluster_id: ""
+    cluster_version_update_available: false
+    cluster_version_available_updates: []

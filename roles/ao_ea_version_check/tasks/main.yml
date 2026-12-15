@@ -1,0 +1,210 @@
+---
+# Compare PackageManifest channel tip to the installed Subscription CSV.
+# Read-only. Reports update_available; optionally fails if behind.
+
+- name: Run version-check guards
+  ansible.builtin.include_tasks: guards.yml
+
+- name: Query cluster version, marketplace tip, and installed CSV
+  module_defaults:
+    group/kubernetes.core.k8s:
+      host: "{{ cluster_api }}"
+      api_key: "{{ k8s_api_key | default(omit) }}"
+      kubeconfig: "{{ k8s_kubeconfig | default(omit) }}"
+      validate_certs: "{{ k8s_validate_certs }}"
+  block:
+    - name: Get OpenShift ClusterVersion
+      kubernetes.core.k8s_info:
+        api_version: config.openshift.io/v1
+        kind: ClusterVersion
+        name: version
+      register: version_cv_query
+      failed_when: false
+
+    - name: Record OpenShift cluster version facts
+      ansible.builtin.set_fact:
+        cluster_version: "{{ version_cv_query.resources[0].status.desired.version | default('') }}"
+        cluster_version_channel: "{{ version_cv_query.resources[0].spec.channel | default('') }}"
+        cluster_version_desired_image: "{{ version_cv_query.resources[0].status.desired.image | default('') }}"
+        cluster_id: "{{ version_cv_query.resources[0].spec.clusterID | default('') }}"
+        cluster_version_available_updates: >-
+          {{
+            (version_cv_query.resources[0].status.availableUpdates | default([]))
+            | map(attribute='version') | select('defined') | list
+          }}
+        cluster_version_update_available: >-
+          {{
+            (version_cv_query.resources[0].status.availableUpdates | default([]))
+            | length > 0
+          }}
+      when: (version_cv_query.resources | default([])) | length > 0
+
+    - name: Note when ClusterVersion is unavailable
+      ansible.builtin.debug:
+        msg: >-
+          ClusterVersion/version not found (non-OpenShift or RBAC).
+          Continuing with AO operator version report only.
+      when: (version_cv_query.resources | default([])) | length == 0
+
+    - name: Get the AO operator PackageManifest
+      kubernetes.core.k8s_info:
+        api_version: packages.operators.coreos.com/v1
+        kind: PackageManifest
+        name: "{{ ao_operator_package }}"
+        namespace: "{{ catalog_ns }}"
+      register: version_pm_query
+
+    - name: Require PackageManifest
+      ansible.builtin.assert:
+        that:
+          - (version_pm_query.resources | default([])) | length > 0
+        fail_msg: >-
+          PackageManifest {{ ao_operator_package }} not found in
+          {{ catalog_ns }} (catalog {{ catalog_source }}).
+
+    - name: Record PackageManifest channel tip for ao_channel
+      ansible.builtin.set_fact:
+        packagemanifest_found: true
+        _pm_channels: "{{ version_pm_query.resources[0].status.channels | default([]) }}"
+        _pm_channel: >-
+          {{
+            (version_pm_query.resources[0].status.channels | default([])
+             | selectattr('name', 'equalto', ao_channel) | list | first)
+            | default({}, true)
+          }}
+
+    - name: Require ao_channel on PackageManifest
+      ansible.builtin.assert:
+        that:
+          - (_pm_channel | length) > 0
+          - (_pm_channel.name | default('')) == ao_channel
+        fail_msg: >-
+          Channel {{ ao_channel }} not found on PackageManifest
+          {{ ao_operator_package }}. Available:
+          {{ _pm_channels | map(attribute='name') | list }}.
+
+    - name: Set catalog tip facts
+      ansible.builtin.set_fact:
+        catalog_channel_csv: "{{ _pm_channel.currentCSV | default('') }}"
+        catalog_channel_version: "{{ (_pm_channel.currentCSVDesc | default({})).version | default('') }}"
+
+    - name: Get the AO Operator Subscription
+      kubernetes.core.k8s_info:
+        api_version: operators.coreos.com/v1alpha1
+        kind: Subscription
+        name: "{{ operator_subscription_name }}"
+        namespace: "{{ operator_ns }}"
+      register: version_sub_query
+
+    - name: Record installed Subscription CSV when present
+      ansible.builtin.set_fact:
+        subscription_exists: "{{ (version_sub_query.resources | default([])) | length > 0 }}"
+        installed_csv: >-
+          {{
+            (version_sub_query.resources[0].status.installedCSV | default(''))
+            if ((version_sub_query.resources | default([])) | length > 0)
+            else ''
+          }}
+        subscription_state: >-
+          {{
+            (version_sub_query.resources[0].status.state | default(''))
+            if ((version_sub_query.resources | default([])) | length > 0)
+            else ''
+          }}
+        subscription_channel: >-
+          {{
+            (version_sub_query.resources[0].spec.channel | default(''))
+            if ((version_sub_query.resources | default([])) | length > 0)
+            else ''
+          }}
+
+    - name: Derive installed version from CSV name
+      ansible.builtin.set_fact:
+        installed_version: >-
+          {{
+            (installed_csv.split('.v') | last)
+            if (installed_csv | length) > 0 and ('.v' in installed_csv)
+            else installed_csv
+          }}
+
+    - name: Get AutomationOrchestrator CR currentVersion when app_ns is set
+      kubernetes.core.k8s_info:
+        api_version: aap.ansible.com/v1alpha1
+        kind: AutomationOrchestrator
+        name: "{{ ao_name }}"
+        namespace: "{{ app_ns }}"
+      register: version_ao_query
+      when:
+        - app_ns is defined and (app_ns | length) > 0
+        - ao_name is defined and (ao_name | length) > 0
+      failed_when: false
+
+    - name: Record AO CR currentVersion when present
+      ansible.builtin.set_fact:
+        ao_cr_current_version: >-
+          {{
+            (version_ao_query.resources[0].status.currentVersion | default(''))
+            if ((version_ao_query.resources | default([])) | length > 0)
+            else ''
+          }}
+      when:
+        - version_ao_query is defined
+        - version_ao_query is not skipped
+
+    - name: Decide whether a catalog update is available
+      ansible.builtin.set_fact:
+        update_available: >-
+          {{
+            (catalog_channel_csv | length) > 0
+            and (
+              (installed_csv | length) == 0
+              or (installed_csv != catalog_channel_csv)
+            )
+          }}
+        version_check_ok: true
+
+- name: Report version check
+  ansible.builtin.debug:
+    msg:
+      cluster_api: "{{ cluster_api }}"
+      cluster_version: "{{ cluster_version }}"
+      cluster_version_channel: "{{ cluster_version_channel }}"
+      cluster_id: "{{ cluster_id }}"
+      cluster_version_update_available: "{{ cluster_version_update_available }}"
+      cluster_version_available_updates: "{{ cluster_version_available_updates }}"
+      ao_channel: "{{ ao_channel }}"
+      catalog_source: "{{ catalog_source }}"
+      catalog_channel_csv: "{{ catalog_channel_csv }}"
+      catalog_channel_version: "{{ catalog_channel_version }}"
+      subscription_exists: "{{ subscription_exists }}"
+      subscription_channel: "{{ subscription_channel | default('') }}"
+      subscription_state: "{{ subscription_state | default('') }}"
+      installed_csv: "{{ installed_csv }}"
+      installed_version: "{{ installed_version }}"
+      ao_cr_current_version: "{{ ao_cr_current_version }}"
+      update_available: "{{ update_available }}"
+      recommendation: >-
+        {{
+          'No Subscription yet — run ensure_operator / clean_install for '
+          ~ ao_channel ~ '.'
+          if not (subscription_exists | bool) else
+          (
+            'Marketplace tip is newer than installedCSV — run '
+            ~ 'update_release_' ~ (ao_channel | replace('-', '_'))
+            ~ '.yml (or ensure_operator) after catalog refresh.'
+            if (update_available | bool) else
+            'Installed CSV matches marketplace tip for ' ~ ao_channel ~ '.'
+          )
+        }}
+
+- name: Fail when behind and version_check_fail_if_behind is set
+  ansible.builtin.assert:
+    that:
+      - not (update_available | bool)
+    fail_msg: >-
+      update_available=true: catalog tip {{ catalog_channel_csv }}
+      ({{ catalog_channel_version }}) is ahead of installed
+      {{ installed_csv | default('(none)') }}. Re-run ensure_operator /
+      update_release for {{ ao_channel }}, or set
+      version_check_fail_if_behind=false to report only.
+  when: version_check_fail_if_behind | default(false) | bool

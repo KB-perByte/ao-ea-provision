@@ -6,6 +6,10 @@
     name: ao_ea_common
     tasks_from: preflight
 
+- name: Report marketplace tip vs installed CSV
+  ansible.builtin.include_role:
+    name: ao_ea_version_check
+
 - name: Ensure operator on stable at latest CSV
   ansible.builtin.include_role:
     name: ao_ea_operator

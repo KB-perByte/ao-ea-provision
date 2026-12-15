@@ -75,6 +75,7 @@
     - name: Require facades to run shared stages including script policy
       ansible.builtin.assert:
         that:
+          - "'ao_ea_version_check' in facade_text"
           - "'ao_ea_operator' in facade_text"
           - "'ao_ea_postgres' in facade_text"
           - "'ao_ea_secrets' in facade_text"
@@ -83,7 +84,8 @@
           - "'ao_ea_postconfig' in facade_text"
           - "'ao_ea_health' in facade_text"
           - "'ao_ea_admin' in facade_text"
+          - facade_text.index('ao_ea_version_check') < facade_text.index('ao_ea_operator')
           - facade_text.index('ao_ea_health') < facade_text.index('ao_ea_admin')
         fail_msg: >-
-          Facade stages must cover preflight through health + admin, and
-          include optional ao_ea_script_policy before the AO CR.
+          Facade stages must cover preflight → version check → … → health +
+          admin, and include optional ao_ea_script_policy before the AO CR.

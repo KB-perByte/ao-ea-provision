@@ -1,0 +1,42 @@
+---
+# Static contract for check_version playbook / ao_ea_version_check role.
+
+- name: Assert check_version sources
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    version_sources:
+      - "{{ playbook_dir }}/../playbooks/check_version.yml"
+      - "{{ playbook_dir }}/../roles/ao_ea_version_check/tasks/main.yml"
+      - "{{ playbook_dir }}/../roles/ao_ea_version_check/tasks/guards.yml"
+      - "{{ playbook_dir }}/../roles/ao_ea_version_check/defaults/main.yml"
+      - "{{ playbook_dir }}/../roles/ao_ea_early_access/tasks/stages_clean.yml"
+      - "{{ playbook_dir }}/../roles/ao_ea_early_access/tasks/stages_update.yml"
+  tasks:
+    - name: Load version-check sources
+      ansible.builtin.slurp:
+        src: "{{ item }}"
+      loop: "{{ version_sources }}"
+      register: version_slurps
+
+    - name: Combine version-check text
+      ansible.builtin.set_fact:
+        version_text: "{{ version_slurps.results | map(attribute='content') | map('b64decode') | join('\n') }}"
+
+    - name: Require read-only version report after preflight
+      ansible.builtin.assert:
+        that:
+          - "'ao_ea_version_check' in version_text"
+          - "'update_available' in version_text"
+          - "'catalog_channel_csv' in version_text"
+          - "'installed_csv' in version_text"
+          - "'PackageManifest' in version_text"
+          - "'ClusterVersion' in version_text"
+          - "'cluster_version' in version_text"
+          - "'cluster_version_channel' in version_text"
+          - "'version_check_fail_if_behind' in version_text"
+          - "'state: absent' not in version_text"
+        fail_msg: >-
+          check_version must report OpenShift ClusterVersion plus catalog tip
+          vs installedCSV read-only, wired into early-access after preflight.

@@ -44,6 +44,7 @@ Optional weekly app wipe (keep DB): `teardown_app.yml` then
 | # | Playbook | Purpose |
 |---|---|---|
 | 1 | `playbooks/preflight.yml` | API / catalog / `ao_channel` available |
+| 1b | `playbooks/check_version.yml` | Report OpenShift cluster version + marketplace tip vs installed CSV |
 | 2 | `playbooks/teardown_app.yml` | Delete AO CR in `app_ns`; **never** touch DB ns/PVC |
 | — | `playbooks/teardown_full.yml` | **Destructive:** AO + BYO PG (needs `-e destroy_confirm=DESTROY-AO-AND-DB`) |
 | 3 | `playbooks/ensure_db.yml` | Ensure PG StatefulSet + init; never delete PVC |

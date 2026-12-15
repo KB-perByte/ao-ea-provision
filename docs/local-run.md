@@ -126,6 +126,11 @@ EX="-e @secrets/local.extra_vars.yml"
 
 ansible-playbook playbooks/preflight.yml $EX
 
+# Marketplace tip vs installed CSV (also runs automatically after preflight
+# in clean_install_* / update_release_* facades):
+ansible-playbook playbooks/check_version.yml $EX
+# Fail when behind: -e version_check_fail_if_behind=true
+
 ansible-playbook playbooks/teardown_app.yml $EX
 
 ansible-playbook playbooks/ensure_db.yml $EX

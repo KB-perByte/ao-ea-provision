@@ -1,0 +1,25 @@
+---
+# Cluster-free version-check guards.
+
+- name: Exercise version-check guards without a cluster
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    cluster_api: https://api.example.test:6443
+  tasks:
+    - name: Run version-check guards
+      ansible.builtin.include_role:
+        name: ao_ea_version_check
+        tasks_from: guards
+
+    - name: Require fail-closed facts
+      ansible.builtin.assert:
+        that:
+          - not (version_check_ok | bool)
+          - not (update_available | bool)
+          - catalog_channel_csv | length == 0
+          - installed_csv | length == 0
+          - cluster_version | length == 0
+          - not (cluster_version_update_available | bool)
+        fail_msg: version-check guards must leave facts fail-closed.

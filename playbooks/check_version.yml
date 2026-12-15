@@ -1,0 +1,19 @@
+---
+# Report marketplace tip vs installed AO operator CSV for ao_channel.
+# Read-only. Intended to run immediately after preflight.
+#
+#   ansible-playbook playbooks/preflight.yml -e @secrets/local.extra_vars.yml
+#   ansible-playbook playbooks/check_version.yml -e @secrets/local.extra_vars.yml
+#
+# Early-access facade playbooks call this automatically after preflight.
+# Fail the play when behind:
+#   -e version_check_fail_if_behind=true
+
+- name: Check AO operator version ({{ ao_channel | default('early-access') }})
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  tasks:
+    - name: Report catalog tip vs installed CSV
+      ansible.builtin.include_role:
+        name: ao_ea_version_check

@@ -1,0 +1,22 @@
+---
+# Read-only catalog vs installed CSV report. Runs after preflight.
+k8s_validate_certs: true
+ao_operator_package: automation-orchestrator-operator
+
+# When true, fail the play if marketplace tip is newer than installedCSV.
+version_check_fail_if_behind: false
+
+# Facts initialized fail-closed until the check runs.
+version_check_ok: false
+catalog_channel_csv: ""
+catalog_channel_version: ""
+installed_csv: ""
+installed_version: ""
+ao_cr_current_version: ""
+update_available: false
+cluster_version: ""
+cluster_version_channel: ""
+cluster_version_desired_image: ""
+cluster_id: ""
+cluster_version_update_available: false
+cluster_version_available_updates: []
