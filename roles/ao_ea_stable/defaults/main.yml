@@ -1,0 +1,20 @@
+---
+# Marketplace stable facade defaults. Persistent DB is required.
+ao_channel: stable
+ao_deploy_mode: stable
+ao_deploy_resource_labels:
+  ao.ea.provision/mode: stable
+
+# Channel image pins (applied via set_fact in apply_defaults).
+ao_stable_channel_python_image: registry.redhat.io/ansible-automation-platform/ao-python-rhel9:2026.8
+ao_stable_channel_bash_image: registry.redhat.io/ansible-automation-platform/ao-bash-rhel9:2026.8
+ao_stable_channel_http_request_image: ""
+ao_stable_channel_task_agent_image: ""
+ao_stable_channel_aap_job_image: ""
+ao_stable_channel_aap_wf_image: ""
+
+ao_script_image_policy_enabled: false
+
+# Full DB wipe is break-glass only for stable (see ao_ea_destroy guards).
+stable_allow_full_destroy: false
+stable_destroy_confirm_phrase: DESTROY-STABLE-DB

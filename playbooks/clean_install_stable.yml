@@ -1,0 +1,14 @@
+---
+# Clean install on the marketplace stable channel (persistent DB required).
+#
+#   ansible-playbook playbooks/clean_install_stable.yml \
+#     -e @secrets/local.extra_vars.yml
+
+- name: Clean-install Automation Orchestrator (stable)
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    provision_mode: clean
+  roles:
+    - role: ao_ea_stable

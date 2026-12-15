@@ -1,0 +1,39 @@
+---
+# In-place update stage order for early-access (operator first; keep DB + CR).
+
+- name: Preflight
+  ansible.builtin.include_role:
+    name: ao_ea_common
+    tasks_from: preflight
+
+- name: Ensure operator on early-access at latest CSV
+  ansible.builtin.include_role:
+    name: ao_ea_operator
+
+- name: Ensure PostgreSQL (never delete PVC)
+  ansible.builtin.include_role:
+    name: ao_ea_postgres
+
+- name: Ensure app-ns secrets (incl. Execution Plane when script nodes on)
+  ansible.builtin.include_role:
+    name: ao_ea_secrets
+
+- name: Apply optional script-image-policy ConfigMap
+  ansible.builtin.include_role:
+    name: ao_ea_script_policy
+
+- name: Apply AutomationOrchestrator CR (idempotent)
+  ansible.builtin.include_role:
+    name: ao_ea_instance
+
+- name: Postconfigure script nodes via Execution Plane
+  ansible.builtin.include_role:
+    name: ao_ea_postconfig
+
+- name: Health-check Ready + Route + /health
+  ansible.builtin.include_role:
+    name: ao_ea_health
+
+- name: Sync admin password from Secret into the DB
+  ansible.builtin.include_role:
+    name: ao_ea_admin

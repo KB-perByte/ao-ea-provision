@@ -3,6 +3,13 @@ kind: Subscription
 metadata:
   name: {{ operator_subscription_name }}
   namespace: {{ operator_ns }}
+{% set _labels = ao_deploy_resource_labels | default({}) %}
+{% if _labels | length > 0 %}
+  labels:
+{% for key, value in _labels.items() %}
+    {{ key }}: {{ value | to_json }}
+{% endfor %}
+{% endif %}
 spec:
   channel: {{ operator_subscription_target_channel | default(ao_channel) | to_json }}
   name: {{ ao_operator_package }}
@@ -11,4 +18,4 @@ spec:
   installPlanApproval: {{ operator_subscription_target_approval | default(operator_install_plan_approval) | to_json }}
   config:
     env:
-{{ (ao_operator_config_env | default(ao_script_image_env)) | to_nice_yaml(indent=2) | indent(6, true) }}
+{{ (ao_operator_config_env | default([])) | to_nice_yaml(indent=2) | indent(6, true) }}

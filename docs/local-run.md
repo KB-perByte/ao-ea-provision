@@ -84,29 +84,32 @@ for t in tests/*.yml; do
 done
 ```
 
-## Four modes (preferred)
+## Channel facades (preferred)
 
 Include `pg_execution_plane_password` when `script_nodes_enabled=true`
-(default). Channel is `early-access` or `stable`.
+(default). Use dedicated early-access / stable playbooks (facade roles
+`ao_ea_early_access` / `ao_ea_stable`).
 
 ```bash
 EX="-e @secrets/local.extra_vars.yml"
 
 # Update existing install (keep DB PVC + AO CR; reconcile operator channel)
-ansible-playbook playbooks/update_release.yml $EX -e ao_channel=stable
-ansible-playbook playbooks/update_release.yml $EX -e ao_channel=early-access
+ansible-playbook playbooks/update_release_early_access.yml $EX
+ansible-playbook playbooks/update_release_stable.yml $EX
 
 # Clean install on a new / empty cluster
-ansible-playbook playbooks/clean_install.yml $EX -e ao_channel=stable
-ansible-playbook playbooks/clean_install.yml $EX -e ao_channel=early-access
+ansible-playbook playbooks/clean_install_early_access.yml $EX
+ansible-playbook playbooks/clean_install_stable.yml $EX
 
 # Optional weekly app wipe (keep DB): teardown then update
 ansible-playbook playbooks/teardown_app.yml $EX
+ansible-playbook playbooks/update_release_early_access.yml $EX
 
 # DESTRUCTIVE — delete AO + BYO PostgreSQL (StatefulSet, PVC, namespaces):
 # ansible-playbook playbooks/teardown_full.yml $EX -e destroy_confirm=DESTROY-AO-AND-DB
+# Stable also needs:
+#   -e stable_allow_full_destroy=true -e stable_destroy_confirm=DESTROY-STABLE-DB
 # Keep namespaces only: add -e destroy_namespaces=false
-ansible-playbook playbooks/update_release.yml $EX -e ao_channel=early-access
 ```
 
 ## Live order (OpenShift instance) — step-by-step

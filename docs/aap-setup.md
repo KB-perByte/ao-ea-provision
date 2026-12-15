@@ -83,8 +83,10 @@ Override per launch only when needed.
 | `catalog_ns` | `openshift-marketplace` | CatalogSource namespace |
 | `operator_ns` | `automation-orchestrator-operator-system` | Existing operator install |
 | `operator_subscription_name` | `automation-orchestrator-operator` | Existing Subscription |
-| `ao_script_python_image_reference` | `registry.redhat.io/ansible-automation-platform/ao-python-rhel9:2026.8` | Injected into the OLM Subscription for Python script steps |
-| `ao_script_bash_image_reference` | `registry.redhat.io/ansible-automation-platform/ao-bash-rhel9:2026.8` | Injected into the OLM Subscription for Bash script steps |
+| `ao_script_python_image_reference` | EA digest / stable `:2026.8` (facade defaults) | Injected into the OLM Subscription for Python script steps |
+| `ao_script_bash_image_reference` | product `:2026.8` (optional if empty) | Injected into the OLM Subscription for Bash script steps |
+| `ao_http_request_image_reference` / `ao_task_agent_image_reference` / `ao_aap_job_image_reference` / `ao_aap_wf_image_reference` | `""` | Optional workload digests; omitted from Subscription env when empty |
+| `ao_script_image_policy_enabled` | `false` | When true, apply `{ao}-script-image-policy` ConfigMap before CR |
 | `script_nodes_enabled` | `true` | See [Postconfig / script nodes](#postconfig--script-nodes) |
 | `pg_pvc_name` | `data-ao-postgres-0` | Never delete |
 

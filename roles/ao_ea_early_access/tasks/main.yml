@@ -1,0 +1,13 @@
+---
+# Marketplace early-access provision facade.
+
+- name: Apply early-access defaults
+  ansible.builtin.include_tasks: apply_defaults.yml
+
+- name: Run early-access clean-install stages
+  ansible.builtin.include_tasks: stages_clean.yml
+  when: provision_mode == 'clean'
+
+- name: Run early-access update stages
+  ansible.builtin.include_tasks: stages_update.yml
+  when: provision_mode == 'update'

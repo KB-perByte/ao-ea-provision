@@ -1,0 +1,15 @@
+---
+# In-place update on the marketplace stable channel.
+# Keeps persistent DB PVC and AO CR; reconciles operator to latest stable CSV.
+#
+#   ansible-playbook playbooks/update_release_stable.yml \
+#     -e @secrets/local.extra_vars.yml
+
+- name: Update Automation Orchestrator release (stable)
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    provision_mode: update
+  roles:
+    - role: ao_ea_stable

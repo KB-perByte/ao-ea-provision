@@ -1,0 +1,31 @@
+---
+# Force stable channel policy and deploy labels for this facade.
+
+- name: Require provision_mode for stable facade
+  ansible.builtin.assert:
+    that:
+      - provision_mode is defined
+      - provision_mode in ['clean', 'update']
+    fail_msg: >-
+      ao_ea_stable requires provision_mode=clean or update
+      (set by the dedicated playbook).
+
+- name: Apply stable channel, labels, and image defaults
+  ansible.builtin.set_fact:
+    ao_channel: stable
+    ao_deploy_mode: stable
+    ao_deploy_resource_labels:
+      ao.ea.provision/mode: stable
+    stable_allow_full_destroy: "{{ stable_allow_full_destroy | default(false) }}"
+    ao_script_python_image_reference: "{{ ao_stable_channel_python_image }}"
+    ao_script_bash_image_reference: "{{ ao_stable_channel_bash_image }}"
+    ao_http_request_image_reference: "{{ ao_stable_channel_http_request_image }}"
+    ao_task_agent_image_reference: "{{ ao_stable_channel_task_agent_image }}"
+    ao_aap_job_image_reference: "{{ ao_stable_channel_aap_job_image }}"
+    ao_aap_wf_image_reference: "{{ ao_stable_channel_aap_wf_image }}"
+
+- name: Record stable facade context
+  ansible.builtin.debug:
+    msg: >-
+      ao_deploy_mode=stable provision_mode={{ provision_mode }}
+      ao_channel={{ ao_channel }} (marketplace stable path; persistent DB).

@@ -1,9 +1,7 @@
 ---
-# Clean install on a new (or empty) cluster for ao_channel
-# (early-access | stable). Creates DB, secrets, operator, AO CR,
-# postconfig, health, then syncs admin password from the Secret into
-# the DB (covers reuse of a persistent orchestrator DB). Never deletes
-# an existing DB PVC.
+# Compatibility wrapper. Prefer dedicated playbooks:
+#   playbooks/clean_install_early_access.yml
+#   playbooks/clean_install_stable.yml
 #
 #   ansible-playbook playbooks/clean_install.yml \
 #     -e @secrets/local.extra_vars.yml -e ao_channel=early-access
@@ -17,41 +15,22 @@
   vars:
     provision_mode: clean
   tasks:
-    - name: Record clean-install mode
-      ansible.builtin.debug:
-        msg: >-
-          provision_mode={{ provision_mode }} ao_channel={{ ao_channel }}
-          (no teardown; keep any Bound DB PVC).
+    - name: Require ao_channel early-access or stable
+      ansible.builtin.assert:
+        that:
+          - ao_channel is defined
+          - ao_channel in ['early-access', 'stable']
+        fail_msg: >-
+          clean_install.yml requires -e ao_channel=early-access or stable.
+          Prefer playbooks/clean_install_early_access.yml or
+          playbooks/clean_install_stable.yml.
 
-    - name: Preflight
+    - name: Dispatch to early-access facade
       ansible.builtin.include_role:
-        name: ao_ea_common
-        tasks_from: preflight
+        name: ao_ea_early_access
+      when: ao_channel == 'early-access'
 
-    - name: Ensure PostgreSQL (never delete PVC)
+    - name: Dispatch to stable facade
       ansible.builtin.include_role:
-        name: ao_ea_postgres
-
-    - name: Ensure app-ns secrets (incl. Execution Plane when script nodes on)
-      ansible.builtin.include_role:
-        name: ao_ea_secrets
-
-    - name: Ensure operator Subscription for ao_channel
-      ansible.builtin.include_role:
-        name: ao_ea_operator
-
-    - name: Apply AutomationOrchestrator CR
-      ansible.builtin.include_role:
-        name: ao_ea_instance
-
-    - name: Postconfigure script nodes via Execution Plane
-      ansible.builtin.include_role:
-        name: ao_ea_postconfig
-
-    - name: Health-check Ready + Route + /health
-      ansible.builtin.include_role:
-        name: ao_ea_health
-
-    - name: Sync admin password from Secret into the DB
-      ansible.builtin.include_role:
-        name: ao_ea_admin
+        name: ao_ea_stable
+      when: ao_channel == 'stable'

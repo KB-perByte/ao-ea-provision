@@ -5,8 +5,13 @@
 
 orchestrator_pg_secret_name: orchestrator-pg-credentials
 temporal_pg_secret_name: temporal-pg-credentials
+ao_ep_db_secret_suffix: execution-plane-database
+ao_ep_db_secret_name: "{{ ao_name }}-{{ ao_ep_db_secret_suffix }}"
 pg_port: 5432
 k8s_validate_certs: true
+script_nodes_enabled: true
+ao_deploy_resource_labels: {}
+
 
 # When ao_admin_password is set, CR references {{ ao_name }}-admin-password.
 ao_admin_password: ""

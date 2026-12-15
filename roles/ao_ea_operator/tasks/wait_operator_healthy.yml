@@ -65,31 +65,82 @@
       {{ ao_operator_manager_wait.resources[0].spec.template.spec.containers
          | map(attribute='env') | select('defined') | flatten }}
 
-- name: Require the Subscription to carry the requested script image overrides
+- name: Require the Subscription to carry managed RELATED_IMAGE overrides
   ansible.builtin.assert:
     that:
       - >-
         (subscription_config_env | selectattr('name', 'equalto', 'RELATED_IMAGE_SCRIPT_PYTHON')
          | map(attribute='value') | first | default('')) == ao_script_python_image_reference
       - >-
-        (subscription_config_env | selectattr('name', 'equalto', 'RELATED_IMAGE_SCRIPT_BASH')
-         | map(attribute='value') | first | default('')) == ao_script_bash_image_reference
+        (ao_script_bash_image_reference | default('') | length) == 0
+        or (
+          (subscription_config_env | selectattr('name', 'equalto', 'RELATED_IMAGE_SCRIPT_BASH')
+           | map(attribute='value') | first | default('')) == ao_script_bash_image_reference
+        )
+      - >-
+        (ao_http_request_image_reference | default('') | length) == 0
+        or (
+          (subscription_config_env | selectattr('name', 'equalto', 'RELATED_IMAGE_HTTP_REQUEST')
+           | map(attribute='value') | first | default('')) == ao_http_request_image_reference
+        )
+      - >-
+        (ao_task_agent_image_reference | default('') | length) == 0
+        or (
+          (subscription_config_env | selectattr('name', 'equalto', 'RELATED_IMAGE_AO_TASK_AGENT')
+           | map(attribute='value') | first | default('')) == ao_task_agent_image_reference
+        )
+      - >-
+        (ao_aap_job_image_reference | default('') | length) == 0
+        or (
+          (subscription_config_env | selectattr('name', 'equalto', 'RELATED_IMAGE_AO_AAP_JOB')
+           | map(attribute='value') | first | default('')) == ao_aap_job_image_reference
+        )
+      - >-
+        (ao_aap_wf_image_reference | default('') | length) == 0
+        or (
+          (subscription_config_env | selectattr('name', 'equalto', 'RELATED_IMAGE_AAP_WF')
+           | map(attribute='value') | first | default('')) == ao_aap_wf_image_reference
+        )
     fail_msg: >-
-      The AO Operator Subscription is missing the requested script image
-      overrides. Expected RELATED_IMAGE_SCRIPT_PYTHON={{ ao_script_python_image_reference }}
-      and RELATED_IMAGE_SCRIPT_BASH={{ ao_script_bash_image_reference }}.
+      The AO Operator Subscription is missing the requested RELATED_IMAGE_*
+      overrides (python required; bash/http/task-agent/aap-job/aap-wf when set).
 
-- name: Require the running Operator manager to receive the script image overrides
+- name: Require the running Operator manager to receive managed RELATED_IMAGE overrides
   ansible.builtin.assert:
     that:
       - >-
         (operator_manager_env | selectattr('name', 'equalto', 'RELATED_IMAGE_SCRIPT_PYTHON')
          | map(attribute='value') | first | default('')) == ao_script_python_image_reference
       - >-
-        (operator_manager_env | selectattr('name', 'equalto', 'RELATED_IMAGE_SCRIPT_BASH')
-         | map(attribute='value') | first | default('')) == ao_script_bash_image_reference
+        (ao_script_bash_image_reference | default('') | length) == 0
+        or (
+          (operator_manager_env | selectattr('name', 'equalto', 'RELATED_IMAGE_SCRIPT_BASH')
+           | map(attribute='value') | first | default('')) == ao_script_bash_image_reference
+        )
+      - >-
+        (ao_http_request_image_reference | default('') | length) == 0
+        or (
+          (operator_manager_env | selectattr('name', 'equalto', 'RELATED_IMAGE_HTTP_REQUEST')
+           | map(attribute='value') | first | default('')) == ao_http_request_image_reference
+        )
+      - >-
+        (ao_task_agent_image_reference | default('') | length) == 0
+        or (
+          (operator_manager_env | selectattr('name', 'equalto', 'RELATED_IMAGE_AO_TASK_AGENT')
+           | map(attribute='value') | first | default('')) == ao_task_agent_image_reference
+        )
+      - >-
+        (ao_aap_job_image_reference | default('') | length) == 0
+        or (
+          (operator_manager_env | selectattr('name', 'equalto', 'RELATED_IMAGE_AO_AAP_JOB')
+           | map(attribute='value') | first | default('')) == ao_aap_job_image_reference
+        )
+      - >-
+        (ao_aap_wf_image_reference | default('') | length) == 0
+        or (
+          (operator_manager_env | selectattr('name', 'equalto', 'RELATED_IMAGE_AAP_WF')
+           | map(attribute='value') | first | default('')) == ao_aap_wf_image_reference
+        )
     fail_msg: >-
-      OLM did not apply the script image overrides to Deployment
+      OLM did not apply the managed RELATED_IMAGE_* overrides to Deployment
       {{ ao_operator_manager_deployment_name }} in {{ operator_ns }}.
-      Expected RELATED_IMAGE_SCRIPT_PYTHON={{ ao_script_python_image_reference }}
-      and RELATED_IMAGE_SCRIPT_BASH={{ ao_script_bash_image_reference }}.

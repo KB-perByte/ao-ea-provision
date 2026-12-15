@@ -1,0 +1,14 @@
+---
+# Clean install on the marketplace early-access channel.
+#
+#   ansible-playbook playbooks/clean_install_early_access.yml \
+#     -e @secrets/local.extra_vars.yml
+
+- name: Clean-install Automation Orchestrator (early-access)
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    provision_mode: clean
+  roles:
+    - role: ao_ea_early_access

@@ -1,0 +1,36 @@
+---
+# Static contract for optional script-image-policy role.
+
+- name: Assert script-image-policy role sources
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    policy_sources:
+      - "{{ playbook_dir }}/../roles/ao_ea_script_policy/tasks/main.yml"
+      - "{{ playbook_dir }}/../roles/ao_ea_script_policy/tasks/guards.yml"
+      - "{{ playbook_dir }}/../roles/ao_ea_script_policy/defaults/main.yml"
+      - "{{ playbook_dir }}/../roles/ao_ea_script_policy/templates/script_image_policy.yml.j2"
+  tasks:
+    - name: Load policy sources
+      ansible.builtin.slurp:
+        src: "{{ item }}"
+      loop: "{{ policy_sources }}"
+      register: policy_slurps
+
+    - name: Combine policy source text
+      ansible.builtin.set_fact:
+        policy_text: "{{ policy_slurps.results | map(attribute='content') | map('b64decode') | join('\n') }}"
+
+    - name: Require optional policy ConfigMap contract
+      ansible.builtin.assert:
+        that:
+          - "'ao_script_image_policy_enabled' in policy_text"
+          - "'policy.json' in policy_text"
+          - "'cosign-quay.pub' in policy_text"
+          - "'cosign-redhat.pub' in policy_text"
+          - "'script-image-policy' in policy_text"
+          - "'ao_script_image_policy_json' in policy_text"
+        fail_msg: >-
+          ao_ea_script_policy must gate on ao_script_image_policy_enabled and
+          render policy.json plus optional Cosign pubkey data keys.

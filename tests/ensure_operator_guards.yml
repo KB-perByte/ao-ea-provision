@@ -9,6 +9,9 @@
   hosts: localhost
   connection: local
   gather_facts: false
+  vars:
+    cluster_api: https://api.example.test:6443
+    ao_script_python_image_reference: registry.example/python@sha256:abc
   tasks:
     - name: Run operator ensure guards
       ansible.builtin.include_role:

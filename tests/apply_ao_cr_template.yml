@@ -6,12 +6,16 @@
   hosts: localhost
   connection: local
   gather_facts: false
+  vars:
+    app_ns: syntarogation-ao
+    route_host: ao.example.test
+    script_nodes_enabled: true
   tasks:
     - name: Render AO CR from role template
       ansible.builtin.set_fact:
         ao_cr: "{{ lookup('template', playbook_dir ~ '/../roles/ao_ea_instance/templates/automationorchestrator.yml.j2') | from_yaml }}"
 
-    - name: Require runbook CR shape
+    - name: Require runbook CR shape including Execution Plane secretRef
       ansible.builtin.assert:
         that:
           - ao_cr.apiVersion == 'aap.ansible.com/v1alpha1'
@@ -23,6 +27,7 @@
           - ao_cr.spec.postgres.sslMode == 'disable'
           - ao_cr.spec.postgres.backendDatabase.secretRef.name == 'orchestrator-pg-credentials'
           - ao_cr.spec.postgres.temporalDatabase.secretRef.name == 'temporal-pg-credentials'
+          - ao_cr.spec.postgres.executionPlaneDatabase.secretRef.name == (ao_name ~ '-execution-plane-database')
           - ao_cr.spec.ingress.type == 'Route'
           - ao_cr.spec.ingress.host == route_host
           - ao_cr.metadata.name == 'my-orchestrator'
@@ -31,8 +36,28 @@
           - (route_host | length) > 0
         fail_msg: >-
           Rendered CR must match the runbook (kind AutomationOrchestrator,
-          BYO PG sslMode disable, secretRef names, ingress Route + host).
-          Set app_ns / pg_service_host / route_host via inventory or -e.
+          BYO PG sslMode disable, secretRef names including
+          executionPlaneDatabase, ingress Route + host).
         success_msg: >-
           Rendered CR {{ ao_cr.metadata.namespace }}/{{ ao_cr.metadata.name }}
-          host={{ ao_cr.spec.postgres.host }} route={{ ao_cr.spec.ingress.host }}.
+          host={{ ao_cr.spec.postgres.host }} route={{ ao_cr.spec.ingress.host }}
+          ep={{ ao_cr.spec.postgres.executionPlaneDatabase.secretRef.name }}.
+
+- name: Render AutomationOrchestrator CR without Execution Plane when script nodes off
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    app_ns: syntarogation-ao
+    route_host: ao.example.test
+    script_nodes_enabled: false
+  tasks:
+    - name: Render AO CR with script nodes disabled
+      ansible.builtin.set_fact:
+        ao_cr_no_ep: "{{ lookup('template', playbook_dir ~ '/../roles/ao_ea_instance/templates/automationorchestrator.yml.j2') | from_yaml }}"
+
+    - name: Require executionPlaneDatabase omitted when script nodes off
+      ansible.builtin.assert:
+        that:
+          - "'executionPlaneDatabase' not in (ao_cr_no_ep.spec.postgres | dict2items | map(attribute='key') | list)"
+        fail_msg: executionPlaneDatabase must be omitted when script_nodes_enabled=false.

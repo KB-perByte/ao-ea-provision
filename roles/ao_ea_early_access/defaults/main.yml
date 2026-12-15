@@ -1,0 +1,18 @@
+---
+# Marketplace early-access facade defaults. Shared stages reuse ao_ea_*.
+ao_channel: early-access
+ao_deploy_mode: early-access
+ao_deploy_resource_labels:
+  ao.ea.provision/mode: early-access
+
+# Channel image pins (applied via set_fact in apply_defaults so they win
+# over inventory when this facade runs). Extra-vars (-e) still win.
+ao_ea_channel_python_image: registry.redhat.io/ansible-automation-platform/ao-python-rhel9@sha256:ce7a90d3f62ee176c0ede63f43009cab114a2bccbf27e5de1885bcacdbb25ec3
+ao_ea_channel_bash_image: registry.redhat.io/ansible-automation-platform/ao-bash-rhel9:2026.8
+ao_ea_channel_http_request_image: ""
+ao_ea_channel_task_agent_image: ""
+ao_ea_channel_aap_job_image: ""
+ao_ea_channel_aap_wf_image: ""
+
+# Optional until Cosign policy material is supplied via extra-vars.
+ao_script_image_policy_enabled: false

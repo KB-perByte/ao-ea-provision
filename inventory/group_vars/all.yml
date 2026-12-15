@@ -1,5 +1,11 @@
 ---
-# OpenShift instance defaults for weekly early-access AO provision.
+# OpenShift instance defaults for marketplace AO provision.
+# Prefer dedicated playbooks:
+#   playbooks/clean_install_early_access.yml / update_release_early_access.yml
+#   playbooks/clean_install_stable.yml / update_release_stable.yml
+# Compatibility wrappers clean_install.yml / update_release.yml still accept
+# -e ao_channel=early-access|stable.
+#
 # Keep cluster/namespace values here so they can be parameterized later.
 # Never store OCP tokens or PostgreSQL passwords in this repo (use
 # secrets/local.extra_vars.yml or AAP credentials). AO UI admin password
@@ -14,10 +20,15 @@ pg_service_host: ao-postgres.syntarogation-ao-db.svc
 pg_service_name: ao-postgres
 route_host: ""
 ao_channel: early-access
-# Script step images used by AO's database seeder and runtime. These are
-# passed to the Operator through Subscription.spec.config.env at install time.
-ao_script_python_image_reference: registry.redhat.io/ansible-automation-platform/ao-python-rhel9:2026.8
+# Script / workload images passed through Subscription.spec.config.env.
+# Python is required. Prefer digest pins from the early-access operator
+# bundle when known; leave optional workload refs empty until released.
+ao_script_python_image_reference: registry.redhat.io/ansible-automation-platform/ao-python-rhel9@sha256:ce7a90d3f62ee176c0ede63f43009cab114a2bccbf27e5de1885bcacdbb25ec3
 ao_script_bash_image_reference: registry.redhat.io/ansible-automation-platform/ao-bash-rhel9:2026.8
+ao_http_request_image_reference: ""
+ao_task_agent_image_reference: ""
+ao_aap_job_image_reference: ""
+ao_aap_wf_image_reference: ""
 catalog_source: redhat-operators
 catalog_ns: openshift-marketplace
 operator_ns: automation-orchestrator-operator-system
@@ -49,3 +60,12 @@ pg_temporal_database: temporal
 # applies Secret {ao_name}-execution-plane-database; postconfig enables EP.
 pg_execution_plane_user: execution_plane
 pg_execution_plane_database: execution_plane
+
+# Optional script-image-policy ConfigMap ({ao}-script-image-policy).
+# Required by early-access for seeding/running script Actions when present.
+# Leave disabled unless you supply policy.json (+ Cosign pubkey contents).
+ao_script_image_policy_enabled: false
+ao_script_image_policy_json: ""
+ao_script_image_policy_cosign_quay_pub: ""
+ao_script_image_policy_cosign_redhat_pub: ""
+ao_script_image_policy_cosign_stage_pub: ""

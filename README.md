@@ -11,22 +11,33 @@ Job Templates are the intended production path. Stitching guides:
 - [docs/ao-workflow.md](docs/ao-workflow.md) — stable AO workflow node order
 - [docs/local-run.md](docs/local-run.md) — run playbooks from your laptop
 
-## Four provision modes
+## Provision modes (dedicated channel facades)
 
-| Scenario | Playbook | Channel |
+Prefer the dedicated early-access / stable playbooks. Each calls
+`ao_ea_early_access` or `ao_ea_stable`, which set channel labels/image
+defaults and run the shared stages (DB → secrets → operator → optional
+script-image-policy → CR → postconfig → health → admin sync).
+
+| Scenario | Playbook | Facade |
 |---|---|---|
-| Update existing (keep DB + CR) | `playbooks/update_release.yml` | `-e ao_channel=stable` or `early-access` |
-| Clean install (new cluster) | `playbooks/clean_install.yml` | `-e ao_channel=stable` or `early-access` |
+| Clean install early-access | `playbooks/clean_install_early_access.yml` | `ao_ea_early_access` |
+| Update early-access | `playbooks/update_release_early_access.yml` | `ao_ea_early_access` |
+| Clean install stable | `playbooks/clean_install_stable.yml` | `ao_ea_stable` |
+| Update stable | `playbooks/update_release_stable.yml` | `ao_ea_stable` |
+
+Compatibility wrappers `clean_install.yml` / `update_release.yml` still
+accept `-e ao_channel=early-access|stable` and dispatch to the same facades.
 
 ```bash
 EX="-e @secrets/local.extra_vars.yml"
-ansible-playbook playbooks/update_release.yml $EX -e ao_channel=stable
-ansible-playbook playbooks/update_release.yml $EX -e ao_channel=early-access
-ansible-playbook playbooks/clean_install.yml $EX -e ao_channel=stable
-ansible-playbook playbooks/clean_install.yml $EX -e ao_channel=early-access
+ansible-playbook playbooks/update_release_early_access.yml $EX
+ansible-playbook playbooks/clean_install_early_access.yml $EX
+ansible-playbook playbooks/update_release_stable.yml $EX
+ansible-playbook playbooks/clean_install_stable.yml $EX
 ```
 
-Optional weekly app wipe (keep DB): `teardown_app.yml` then `update_release.yml`.
+Optional weekly app wipe (keep DB): `teardown_app.yml` then
+`update_release_early_access.yml` (or the stable update playbook).
 
 ## Granular playbooks (AAP JT / step-by-step)
 
@@ -44,25 +55,26 @@ Optional weekly app wipe (keep DB): `teardown_app.yml` then `update_release.yml`
 | 9 | `playbooks/sync_admin_password.yml` | Sync `{ao}-initial-admin-password` into the DB (after Ready) |
 
 `playbooks/safety_assert.yml` is a local guard helper, not a JT.
-`clean_install.yml` and `update_release.yml` run steps 1–9 (health then
-admin sync) so a fresh install and a teardown+recreate against a persistent
-`orchestrator` DB both leave Secret and login password aligned.
+Channel facades run the shared stages (health then admin sync) so a fresh
+install and a teardown+recreate against a persistent `orchestrator` DB both
+leave Secret and login password aligned.
 
-Defaults (non-secret) live in `inventory/group_vars/all.yml`:
+Defaults (non-secret) live in `inventory/group_vars/all.yml` and the facade
+role defaults:
 
-| Var | Default |
+| Var | Notes |
 |---|---|
-| `app_ns` | `syntarogation-ao` |
-| `db_ns` | `syntarogation-ao-db` |
-| `ao_channel` | `early-access` |
-| `ao_script_python_image_reference` | `registry.redhat.io/ansible-automation-platform/ao-python-rhel9:2026.8` |
-| `ao_script_bash_image_reference` | `registry.redhat.io/ansible-automation-platform/ao-bash-rhel9:2026.8` |
+| `ao_channel` | Forced by facade (`early-access` or `stable`) |
+| `ao_script_python_image_reference` | EA facade pins digest from operator early-access bundle; stable uses `:2026.8` |
+| `ao_script_bash_image_reference` | Optional if empty; default product tag |
+| `ao_http_request_image_reference` / `ao_task_agent_image_reference` / `ao_aap_job_image_reference` / `ao_aap_wf_image_reference` | Optional workload digests; omitted from Subscription env when empty |
+| `ao_script_image_policy_enabled` | Optional `{ao}-script-image-policy` ConfigMap (policy.json + Cosign keys) |
 
-`ensure_operator` places the script image references in the OLM Subscription's
-`spec.config.env`, then waits for the Operator manager rollout and confirms
-both values reached its Deployment before the AO CR can trigger DB seeding.
-This avoids the Operator's Quay `:devel` defaults. Override either reference
-with Ansible extra-vars or inventory when a different image release is needed.
+`ensure_operator` places managed `RELATED_IMAGE_*` values in the OLM
+Subscription's `spec.config.env`, waits for the Operator manager rollout, and
+confirms those values reached its Deployment before the AO CR can trigger DB
+seeding. The CR also sets `postgres.executionPlaneDatabase.secretRef` when
+script nodes are enabled.
 
 ## Secrets policy
 
@@ -112,7 +124,7 @@ pip install 'ansible-core>=2.15' kubernetes
 ansible-galaxy collection install -r requirements.yml
 
 # Syntax-check orchestration + JT playbooks
-for p in playbooks/{clean_install,update_release,preflight,teardown_app,ensure_db,ensure_secrets,ensure_operator,apply_ao_cr,postconfig,health_check}.yml; do
+for p in playbooks/{clean_install,update_release,clean_install_early_access,update_release_early_access,clean_install_stable,update_release_stable,preflight,teardown_app,ensure_db,ensure_secrets,ensure_operator,apply_ao_cr,postconfig,health_check}.yml; do
   ansible-playbook --syntax-check "$p" || exit 1
 done
 
@@ -135,10 +147,11 @@ See **[docs/local-run.md](docs/local-run.md)** for the full guide. Short form:
 cp docs/examples/local.extra_vars.example.yml secrets/local.extra_vars.yml
 # edit secrets/local.extra_vars.yml — token + PG passwords only
 
-# 2. Prefer a mode wrapper (needs pg_execution_plane_password when script nodes on)
-ansible-playbook playbooks/clean_install.yml -e @secrets/local.extra_vars.yml \
-  -e ao_channel=early-access
-# or: playbooks/update_release.yml … -e ao_channel=stable
+# 2. Prefer a dedicated channel playbook (needs pg_execution_plane_password
+#    when script nodes on)
+ansible-playbook playbooks/clean_install_early_access.yml \
+  -e @secrets/local.extra_vars.yml
+# or: playbooks/update_release_stable.yml -e @secrets/local.extra_vars.yml
 ```
 
 ## Hard rules

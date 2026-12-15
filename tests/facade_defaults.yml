@@ -1,0 +1,44 @@
+---
+# Offline: early-access / stable facades set channel and image facts.
+
+- name: Exercise early-access apply_defaults
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    provision_mode: clean
+  tasks:
+    - name: Apply early-access defaults
+      ansible.builtin.include_role:
+        name: ao_ea_early_access
+        tasks_from: apply_defaults
+
+    - name: Require early-access facts
+      ansible.builtin.assert:
+        that:
+          - ao_channel == 'early-access'
+          - ao_deploy_mode == 'early-access'
+          - ao_deploy_resource_labels['ao.ea.provision/mode'] == 'early-access'
+          - "'@sha256:' in ao_script_python_image_reference"
+        fail_msg: early-access facade must pin channel + digest python image.
+
+- name: Exercise stable apply_defaults
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    provision_mode: update
+  tasks:
+    - name: Apply stable defaults
+      ansible.builtin.include_role:
+        name: ao_ea_stable
+        tasks_from: apply_defaults
+
+    - name: Require stable facts
+      ansible.builtin.assert:
+        that:
+          - ao_channel == 'stable'
+          - ao_deploy_mode == 'stable'
+          - ao_deploy_resource_labels['ao.ea.provision/mode'] == 'stable'
+          - ao_script_python_image_reference is match('.*:2026\\.8$')
+        fail_msg: stable facade must set channel labels and product-tag python image.

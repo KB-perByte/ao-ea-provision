@@ -18,10 +18,20 @@ operator_created: false
 operator_channel_reconciled: false
 ao_operator_manager_deployment_name: automation-orchestrator-operator-controller-manager
 
-# OLM applies Subscription.spec.config.env to the Operator deployment. These
-# values override the Operator's Quay :devel fallbacks before it seeds AO's DB.
-ao_script_image_env:
-  - name: RELATED_IMAGE_SCRIPT_PYTHON
-    value: "{{ ao_script_python_image_reference }}"
-  - name: RELATED_IMAGE_SCRIPT_BASH
-    value: "{{ ao_script_bash_image_reference }}"
+# OLM applies Subscription.spec.config.env to the Operator deployment.
+# Python is required. Bash and the workload images below are optional —
+# empty values are omitted so early-access bundles with missing digests
+# do not force Quay :devel fallbacks via a blank override.
+ao_script_python_image_reference: ""
+ao_script_bash_image_reference: ""
+ao_http_request_image_reference: ""
+ao_task_agent_image_reference: ""
+ao_aap_job_image_reference: ""
+ao_aap_wf_image_reference: ""
+
+# Populated by tasks/build_config_env.yml before Subscription apply.
+ao_script_image_env: []
+ao_workload_image_env: []
+ao_operator_managed_env: []
+ao_operator_managed_env_names: []
+ao_operator_config_env: []

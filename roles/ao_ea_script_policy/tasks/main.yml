@@ -1,0 +1,40 @@
+---
+# Apply optional {{ ao_name }}-script-image-policy ConfigMap before CR
+# reconcile when enabled. Never invent Cosign keys or digests.
+
+- name: Run script-image-policy guards
+  ansible.builtin.include_tasks: guards.yml
+
+- name: Skip script-image-policy apply
+  ansible.builtin.debug:
+    msg: >-
+      ao_script_image_policy_enabled=false; not applying
+      {{ ao_script_image_policy_name | default('{ao}-script-image-policy') }}.
+  when: not (ao_script_image_policy_enabled | default(false) | bool)
+
+- name: Ensure script-image-policy ConfigMap
+  when: ao_script_image_policy_enabled | default(false) | bool
+  module_defaults:
+    group/kubernetes.core.k8s:
+      host: "{{ cluster_api }}"
+      api_key: "{{ k8s_api_key | default(omit) }}"
+      kubeconfig: "{{ k8s_kubeconfig | default(omit) }}"
+      validate_certs: "{{ k8s_validate_certs }}"
+  block:
+    - name: Ensure the app namespace exists
+      kubernetes.core.k8s:
+        state: present
+        definition:
+          apiVersion: v1
+          kind: Namespace
+          metadata:
+            name: "{{ app_ns }}"
+
+    - name: Apply script-image-policy ConfigMap
+      kubernetes.core.k8s:
+        state: present
+        definition: "{{ lookup('template', 'script_image_policy.yml.j2') }}"
+
+    - name: Mark script-image-policy applied
+      ansible.builtin.set_fact:
+        ao_script_image_policy_applied: true

@@ -30,6 +30,20 @@
       destroy_confirm accepted; will destroy AO in {{ app_ns }} and DB
       in {{ db_ns }} (PVC {{ pg_pvc_name }}).
 
+- name: Refuse stable full destroy unless explicitly allowed
+  ansible.builtin.assert:
+    that:
+      - stable_allow_full_destroy | default(false) | bool
+      - (stable_destroy_confirm | default('') | string) == (stable_destroy_confirm_phrase | default('DESTROY-STABLE-DB') | string)
+    fail_msg: >-
+      Stable deployments treat the DB as persistent. Refusing
+      teardown_full for ao_deploy_mode/ao_channel=stable unless:
+        -e stable_allow_full_destroy=true
+        -e stable_destroy_confirm={{ stable_destroy_confirm_phrase | default('DESTROY-STABLE-DB') }}
+      (in addition to destroy_confirm={{ destroy_confirm_phrase }}).
+  when: >-
+    (ao_deploy_mode | default(ao_channel | default('')) | string) == 'stable'
+
 - name: Initialize destroy facts fail-closed
   ansible.builtin.set_fact:
     destroy_completed: false

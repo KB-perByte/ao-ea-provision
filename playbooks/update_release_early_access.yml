@@ -1,0 +1,15 @@
+---
+# In-place update on the marketplace early-access channel.
+# Keeps DB PVC and AO CR; reconciles operator to latest early-access CSV.
+#
+#   ansible-playbook playbooks/update_release_early_access.yml \
+#     -e @secrets/local.extra_vars.yml
+
+- name: Update Automation Orchestrator release (early-access)
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    provision_mode: update
+  roles:
+    - role: ao_ea_early_access

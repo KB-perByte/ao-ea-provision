@@ -1,0 +1,13 @@
+---
+# Optional namespace ConfigMap {{ ao_name }}-script-image-policy.
+# Early-access mounts this for Action image approval + Cosign keys.
+# Disabled by default — supply policy JSON and keys via extra-vars.
+
+k8s_validate_certs: true
+ao_script_image_policy_enabled: false
+ao_script_image_policy_suffix: script-image-policy
+ao_script_image_policy_name: "{{ ao_name }}-{{ ao_script_image_policy_suffix }}"
+ao_script_image_policy_json: ""
+ao_script_image_policy_cosign_quay_pub: ""
+ao_script_image_policy_cosign_redhat_pub: ""
+ao_script_image_policy_cosign_stage_pub: ""

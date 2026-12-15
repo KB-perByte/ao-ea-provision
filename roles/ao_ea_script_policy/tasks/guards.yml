@@ -1,0 +1,21 @@
+---
+# Cluster-free guards for optional script-image-policy apply.
+
+- name: Skip script-image-policy when disabled
+  ansible.builtin.set_fact:
+    ao_script_image_policy_skipped: true
+  when: not (ao_script_image_policy_enabled | default(false) | bool)
+
+- name: Require policy identifiers when enabled
+  ansible.builtin.assert:
+    that:
+      - cluster_api is defined and (cluster_api | length) > 0
+      - app_ns is defined and (app_ns | length) > 0
+      - ao_name is defined and (ao_name | length) > 0
+      - ao_script_image_policy_json is defined and (ao_script_image_policy_json | length) > 0
+    fail_msg: >-
+      ao_script_image_policy_enabled=true requires cluster_api, app_ns,
+      ao_name, and non-empty ao_script_image_policy_json (policy.json body).
+      Supply Cosign pubkey contents via ao_script_image_policy_cosign_*_pub
+      when those key files are referenced by the policy.
+  when: ao_script_image_policy_enabled | default(false) | bool

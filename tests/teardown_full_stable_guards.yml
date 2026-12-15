@@ -1,0 +1,54 @@
+---
+# Cluster-free: stable full destroy needs extra confirm.
+
+- name: Refuse stable destroy without break-glass
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    app_ns: ao-stable
+    db_ns: ao-stable-db
+    ao_channel: stable
+    destroy_confirm: DESTROY-AO-AND-DB
+  tasks:
+    - name: Expect stable destroy guards to fail
+      block:
+        - name: Run destroy guards (should fail for stable)
+          ansible.builtin.include_role:
+            name: ao_ea_destroy
+            tasks_from: guards
+
+        - name: Fail if stable destroy was accepted
+          ansible.builtin.fail:
+            msg: Stable teardown_full must fail closed without DESTROY-STABLE-DB.
+      rescue:
+        - name: Confirm refusal message
+          ansible.builtin.assert:
+            that:
+              - "'DESTROY-STABLE-DB' in (ansible_failed_result.msg | default(''))"
+            fail_msg: >-
+              Expected stable destroy refusal mentioning DESTROY-STABLE-DB,
+              got: {{ ansible_failed_result.msg | default('') }}
+
+- name: Accept stable destroy with break-glass confirms
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    app_ns: ao-stable
+    db_ns: ao-stable-db
+    ao_deploy_mode: stable
+    destroy_confirm: DESTROY-AO-AND-DB
+    stable_allow_full_destroy: true
+    stable_destroy_confirm: DESTROY-STABLE-DB
+  tasks:
+    - name: Run destroy guards with stable break-glass
+      ansible.builtin.include_role:
+        name: ao_ea_destroy
+        tasks_from: guards
+
+    - name: Require fail-closed destroy_completed
+      ansible.builtin.assert:
+        that:
+          - not (destroy_completed | bool)
+        fail_msg: destroy_completed must stay false until cluster work finishes.

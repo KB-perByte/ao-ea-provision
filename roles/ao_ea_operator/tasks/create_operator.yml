@@ -13,6 +13,9 @@
     state: present
     definition: "{{ lookup('template', 'operator_group.yml.j2') }}"
 
+- name: Build managed Subscription config env
+  ansible.builtin.include_tasks: build_config_env.yml
+
 - name: Create the AO Operator Subscription
   kubernetes.core.k8s:
     state: present

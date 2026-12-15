@@ -6,7 +6,14 @@
 #   cp docs/examples/local.extra_vars.example.yml secrets/local.extra_vars.yml
 #   chmod 600 secrets/local.extra_vars.yml
 #
-# Non-secret defaults come from inventory/group_vars/all.yml.
+# Prefer dedicated playbooks:
+#   playbooks/clean_install_early_access.yml
+#   playbooks/update_release_early_access.yml
+#   playbooks/clean_install_stable.yml
+#   playbooks/update_release_stable.yml
+#
+# Non-secret defaults come from inventory/group_vars/all.yml and the
+# early-access / stable facade role defaults.
 # Override only what you need below.
 
 # --- OpenShift auth (pick ONE) ---
@@ -47,5 +54,17 @@ pg_execution_plane_password: "REPLACE_WITH_EXECUTION_PLANE_PASSWORD"
 # Skip PG TCP connect check if SCLORG pg_hba flakes:
 # secrets_verify_connect: false
 
-# Channel override only if Subscription already matches:
-# ao_channel: early-access
+# Optional workload RELATED_IMAGE_* (empty = omit from Subscription env):
+# ao_http_request_image_reference: "registry.redhat.io/...@sha256:…"
+# ao_task_agent_image_reference: "registry.redhat.io/...@sha256:…"
+# ao_aap_job_image_reference: "registry.redhat.io/...@sha256:…"
+# ao_aap_wf_image_reference: "registry.redhat.io/...@sha256:…"
+
+# Optional script-image-policy ConfigMap (early-access Action trust):
+# ao_script_image_policy_enabled: true
+# ao_script_image_policy_json: |
+#   {"actions":{...}}
+# ao_script_image_policy_cosign_redhat_pub: |
+#   -----BEGIN PUBLIC KEY-----
+#   …
+#   -----END PUBLIC KEY-----

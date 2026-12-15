@@ -1,0 +1,7 @@
+---
+galaxy_info:
+  role_name: ao_ea_early_access
+  description: Marketplace early-access Automation Orchestrator provision facade
+  license: Apache-2.0
+  min_ansible_version: "2.15"
+dependencies: []

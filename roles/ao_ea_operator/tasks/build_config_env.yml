@@ -1,0 +1,64 @@
+---
+# Build Subscription.spec.config.env from required script images plus
+# optional workload RELATED_IMAGE_* overrides. Preserve unrelated env
+# entries when reconciling an existing Subscription.
+
+- name: Build required script image env entries
+  ansible.builtin.set_fact:
+    ao_script_image_env: >-
+      {{
+        (
+          [{'name': 'RELATED_IMAGE_SCRIPT_PYTHON', 'value': ao_script_python_image_reference}]
+          if (ao_script_python_image_reference | default('') | length) > 0 else []
+        )
+        + (
+          [{'name': 'RELATED_IMAGE_SCRIPT_BASH', 'value': ao_script_bash_image_reference}]
+          if (ao_script_bash_image_reference | default('') | length) > 0 else []
+        )
+      }}
+
+- name: Build optional workload RELATED_IMAGE env entries
+  ansible.builtin.set_fact:
+    ao_workload_image_env: >-
+      {{
+        (
+          [{'name': 'RELATED_IMAGE_HTTP_REQUEST', 'value': ao_http_request_image_reference}]
+          if (ao_http_request_image_reference | default('') | length) > 0 else []
+        )
+        + (
+          [{'name': 'RELATED_IMAGE_AO_TASK_AGENT', 'value': ao_task_agent_image_reference}]
+          if (ao_task_agent_image_reference | default('') | length) > 0 else []
+        )
+        + (
+          [{'name': 'RELATED_IMAGE_AO_AAP_JOB', 'value': ao_aap_job_image_reference}]
+          if (ao_aap_job_image_reference | default('') | length) > 0 else []
+        )
+        + (
+          [{'name': 'RELATED_IMAGE_AAP_WF', 'value': ao_aap_wf_image_reference}]
+          if (ao_aap_wf_image_reference | default('') | length) > 0 else []
+        )
+      }}
+
+- name: Compose managed operator config env
+  ansible.builtin.set_fact:
+    ao_operator_managed_env: "{{ ao_script_image_env + ao_workload_image_env }}"
+    ao_operator_managed_env_names: "{{ (ao_script_image_env + ao_workload_image_env) | map(attribute='name') | list }}"
+
+- name: Seed operator config env for create (no prior Subscription env)
+  ansible.builtin.set_fact:
+    ao_operator_config_env: "{{ ao_operator_managed_env }}"
+  when: (subscription_config_env | default([]) | length) == 0
+
+- name: Merge managed env onto preserved unrelated Subscription env
+  ansible.builtin.set_fact:
+    ao_operator_config_env: >-
+      {{
+        (
+          subscription_config_env | default([])
+          | selectattr('name', 'defined')
+          | rejectattr('name', 'in', ao_operator_managed_env_names)
+          | list
+        )
+        + ao_operator_managed_env
+      }}
+  when: (subscription_config_env | default([]) | length) > 0

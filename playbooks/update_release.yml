@@ -1,8 +1,7 @@
 ---
-# In-place update for ao_channel (early-access | stable). Keeps DB PVC
-# and the AO CR; reconciles operator channel to latest CSV, then refreshes
-# secrets / CR / postconfig / health / admin password sync. Never tears
-# down the app.
+# Compatibility wrapper. Prefer dedicated playbooks:
+#   playbooks/update_release_early_access.yml
+#   playbooks/update_release_stable.yml
 #
 #   ansible-playbook playbooks/update_release.yml \
 #     -e @secrets/local.extra_vars.yml -e ao_channel=early-access
@@ -10,7 +9,7 @@
 #     -e @secrets/local.extra_vars.yml -e ao_channel=stable
 #
 # Optional weekly app wipe (keep DB): run playbooks/teardown_app.yml first,
-# then this playbook.
+# then this playbook. Never deletes an existing DB PVC.
 
 - name: Update Automation Orchestrator release ({{ ao_channel | default('early-access') }})
   hosts: localhost
@@ -19,41 +18,22 @@
   vars:
     provision_mode: update
   tasks:
-    - name: Record update mode
-      ansible.builtin.debug:
-        msg: >-
-          provision_mode={{ provision_mode }} ao_channel={{ ao_channel }}
-          (keep DB PVC and AO CR; no teardown).
+    - name: Require ao_channel early-access or stable
+      ansible.builtin.assert:
+        that:
+          - ao_channel is defined
+          - ao_channel in ['early-access', 'stable']
+        fail_msg: >-
+          update_release.yml requires -e ao_channel=early-access or stable.
+          Prefer playbooks/update_release_early_access.yml or
+          playbooks/update_release_stable.yml.
 
-    - name: Preflight
+    - name: Dispatch to early-access facade
       ansible.builtin.include_role:
-        name: ao_ea_common
-        tasks_from: preflight
+        name: ao_ea_early_access
+      when: ao_channel == 'early-access'
 
-    - name: Ensure operator on ao_channel at latest CSV
+    - name: Dispatch to stable facade
       ansible.builtin.include_role:
-        name: ao_ea_operator
-
-    - name: Ensure PostgreSQL (never delete PVC)
-      ansible.builtin.include_role:
-        name: ao_ea_postgres
-
-    - name: Ensure app-ns secrets (incl. Execution Plane when script nodes on)
-      ansible.builtin.include_role:
-        name: ao_ea_secrets
-
-    - name: Apply AutomationOrchestrator CR (idempotent)
-      ansible.builtin.include_role:
-        name: ao_ea_instance
-
-    - name: Postconfigure script nodes via Execution Plane
-      ansible.builtin.include_role:
-        name: ao_ea_postconfig
-
-    - name: Health-check Ready + Route + /health
-      ansible.builtin.include_role:
-        name: ao_ea_health
-
-    - name: Sync admin password from Secret into the DB
-      ansible.builtin.include_role:
-        name: ao_ea_admin
+        name: ao_ea_stable
+      when: ao_channel == 'stable'

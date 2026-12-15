@@ -1,0 +1,52 @@
+---
+# Offline: build_config_env merges required python + optional workload images.
+
+- name: Build operator Subscription config env without a cluster
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    ao_script_python_image_reference: registry.example/python@sha256:abc
+    ao_script_bash_image_reference: registry.example/bash:tag
+    ao_http_request_image_reference: registry.example/http@sha256:def
+    ao_task_agent_image_reference: ""
+    ao_aap_job_image_reference: registry.example/aap-job@sha256:ghi
+    ao_aap_wf_image_reference: ""
+    subscription_config_env:
+      - name: UNRELATED_KEEP_ME
+        value: keep
+      - name: RELATED_IMAGE_SCRIPT_PYTHON
+        value: stale
+  tasks:
+    - name: Build managed config env
+      ansible.builtin.include_role:
+        name: ao_ea_operator
+        tasks_from: build_config_env
+
+    - name: Require managed env contents
+      ansible.builtin.assert:
+        that:
+          - >-
+            (ao_operator_config_env | selectattr('name', 'equalto', 'RELATED_IMAGE_SCRIPT_PYTHON')
+             | map(attribute='value') | first) == 'registry.example/python@sha256:abc'
+          - >-
+            (ao_operator_config_env | selectattr('name', 'equalto', 'RELATED_IMAGE_SCRIPT_BASH')
+             | map(attribute='value') | first) == 'registry.example/bash:tag'
+          - >-
+            (ao_operator_config_env | selectattr('name', 'equalto', 'RELATED_IMAGE_HTTP_REQUEST')
+             | map(attribute='value') | first) == 'registry.example/http@sha256:def'
+          - >-
+            (ao_operator_config_env | selectattr('name', 'equalto', 'RELATED_IMAGE_AO_AAP_JOB')
+             | map(attribute='value') | first) == 'registry.example/aap-job@sha256:ghi'
+          - >-
+            (ao_operator_config_env | selectattr('name', 'equalto', 'RELATED_IMAGE_AO_TASK_AGENT')
+             | list | length) == 0
+          - >-
+            (ao_operator_config_env | selectattr('name', 'equalto', 'RELATED_IMAGE_AAP_WF')
+             | list | length) == 0
+          - >-
+            (ao_operator_config_env | selectattr('name', 'equalto', 'UNRELATED_KEEP_ME')
+             | map(attribute='value') | first) == 'keep'
+        fail_msg: >-
+          build_config_env must keep unrelated env, replace managed script
+          images, and omit empty optional workload RELATED_IMAGE_* entries.
